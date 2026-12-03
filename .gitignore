@@ -1,0 +1,19 @@
+# Build outputs
+build/
+
+# ECOS generated files
+.ecos/generated/
+
+# IDE settings
+.vscode/
+.idea/
+
+# Temporary files
+*.log
+*.tmp
+*.bak
+*~
+
+# Python cache
+__pycache__/
+.venv/

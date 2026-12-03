@@ -1,0 +1,710 @@
+Archive member included to satisfy reference by file (symbol)
+
+libecos_component_CORE_RUNTIME.a(error.c.obj)
+                              CMakeFiles/firmware.dir/main.c.obj (ecos_result_failed)
+libecos_component_CORE_RUNTIME.a(log.c.obj)
+                              CMakeFiles/firmware.dir/main.c.obj (ecos_log_write)
+libecos_component_DRIVER_TIMER.a(timer.c.obj)
+                              CMakeFiles/firmware.dir/main.c.obj (ecos_timer_get_instance_count)
+libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+                              CMakeFiles/firmware.dir/main.c.obj (bsp_console_init)
+libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+                              CMakeFiles/firmware.dir/main.c.obj (bsp_led_init)
+libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+                              libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj) (ecos_gpio_configure)
+libecos_component_DRIVER_UART.a(uart.c.obj)
+                              libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj) (ecos_uart_init)
+
+Discarded input sections
+
+ .text          0x00000000        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/start.S.obj
+ .data          0x00000000        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/start.S.obj
+ .bss           0x00000000        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/start.S.obj
+ .text          0x00000000        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/loader.c.obj
+ .data          0x00000000        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/loader.c.obj
+ .bss           0x00000000        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/loader.c.obj
+ .text          0x00000000        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+ .data          0x00000000        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+ .bss           0x00000000        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+ .text.gpio_input_register
+                0x00000000       0x80 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+ .text.hal_gpio_get_level
+                0x00000000       0x9c CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+ .text          0x00000000        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .data          0x00000000        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .bss           0x00000000        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .text.hal_timer_stop
+                0x00000000       0xac CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .text.hal_timer_get_count
+                0x00000000       0x5c CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .text.hal_delay_us
+                0x00000000       0x50 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .text.hal_delay_ms
+                0x00000000       0xdc CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .text.hal_delay_s
+                0x00000000       0x70 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .text.hal_sys_tick_init
+                0x00000000       0x80 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .text.hal_get_sys_tick
+                0x00000000       0x58 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .text.hal_timer_clear_interrupt
+                0x00000000       0x50 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .text.hal_timer_register_callback
+                0x00000000       0x3c CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .text.hal_timer_unregister_callback
+                0x00000000       0x30 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .text.delay_ms
+                0x00000000       0x38 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .text          0x00000000        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .data          0x00000000        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .bss           0x00000000        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .text.uart1_read
+                0x00000000       0x88 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .text.uart1_try_read
+                0x00000000       0x60 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .text.hal_uart_read
+                0x00000000       0xe4 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .text.hal_uart_try_read
+                0x00000000       0xa8 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .text          0x00000000        0x0 CMakeFiles/firmware.dir/main.c.obj
+ .data          0x00000000        0x0 CMakeFiles/firmware.dir/main.c.obj
+ .bss           0x00000000        0x0 CMakeFiles/firmware.dir/main.c.obj
+ .text          0x00000000        0x0 libecos_component_CORE_RUNTIME.a(error.c.obj)
+ .data          0x00000000        0x0 libecos_component_CORE_RUNTIME.a(error.c.obj)
+ .bss           0x00000000        0x0 libecos_component_CORE_RUNTIME.a(error.c.obj)
+ .text.ecos_result_succeeded
+                0x00000000       0x38 libecos_component_CORE_RUNTIME.a(error.c.obj)
+ .text          0x00000000        0x0 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .data          0x00000000        0x0 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .bss           0x00000000        0x0 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .text.ecos_log_set_level
+                0x00000000       0x4c libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .text.ecos_log_get_level
+                0x00000000       0x2c libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .text.ecos_panic_set_handler
+                0x00000000       0x44 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .text          0x00000000        0x0 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+ .data          0x00000000        0x0 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+ .bss           0x00000000        0x0 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+ .text.ecos_timer_init
+                0x00000000       0x84 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+ .text.ecos_timer_deinit
+                0x00000000       0x50 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+ .text.ecos_timer_start
+                0x00000000       0x50 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+ .text.ecos_timer_stop
+                0x00000000       0x50 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+ .text.ecos_timer_get_count
+                0x00000000       0x68 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+ .text.ecos_timer_is_expired
+                0x00000000       0x50 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+ .text.ecos_timer_delay_s
+                0x00000000       0x78 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+ .text          0x00000000        0x0 libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+ .data          0x00000000        0x0 libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+ .bss           0x00000000        0x0 libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+ .srodata.console_uart
+                0x00000000        0x4 libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+ .text.bsp_console_read
+                0x00000000       0xdc libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+ .text.bsp_console_try_read
+                0x00000000       0x98 libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+ .text          0x00000000        0x0 libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+ .data          0x00000000        0x0 libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+ .bss           0x00000000        0x0 libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+ .text          0x00000000        0x0 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+ .data          0x00000000        0x0 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+ .bss           0x00000000        0x0 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+ .text.ecos_gpio_set_direction
+                0x00000000       0xa8 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+ .text.ecos_gpio_get_level
+                0x00000000       0x8c libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+ .text.ecos_gpio_set_function
+                0x00000000       0xa8 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+ .text          0x00000000        0x0 libecos_component_DRIVER_UART.a(uart.c.obj)
+ .data          0x00000000        0x0 libecos_component_DRIVER_UART.a(uart.c.obj)
+ .bss           0x00000000        0x0 libecos_component_DRIVER_UART.a(uart.c.obj)
+ .text.ecos_uart_read
+                0x00000000       0xa4 libecos_component_DRIVER_UART.a(uart.c.obj)
+ .text.ecos_uart_try_read
+                0x00000000       0x94 libecos_component_DRIVER_UART.a(uart.c.obj)
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+flash            0x30000000         0x01000000
+psram            0xc0000000         0x00800000
+*default*        0x00000000         0xffffffff
+
+Linker script and memory map
+
+                0x30000000                        . = ORIGIN (flash)
+
+.fsbl           0x30000000      0x134
+ *(entry)
+ entry          0x30000000       0x14 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/start.S.obj
+                0x30000000                _start
+ *(entry.boot)
+ entry.boot     0x30000014      0x120 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/loader.c.obj
+                0x30000014                _first_bootloader
+                0x30000134                        _ssbl_start = LOADADDR (.ssbl)
+
+.ssbl           0xc0000000      0x29c load address 0x30000134
+                0xc0000000                        _ssbl_op = .
+ *(ssbl.boot)
+ ssbl.boot      0xc0000000      0x128 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/loader.c.obj
+                0xc0000000                _second_bootloader
+ *(ssbl*)
+ ssbl           0xc0000128      0x174 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/loader.c.obj
+                0xc0000128                loader
+                0xc00001fc                zero
+                0xc000029c                        . = ALIGN (0x4)
+                0xc000029c                        _ssbl_ed = .
+                0x300003d0                        _text_start = LOADADDR (.text)
+
+.text           0xc000029c     0x33cc load address 0x300003d0
+                0xc000029c                        _text_op = .
+ *(.text.startup.main)
+ *(.text.main)
+ .text.main     0xc000029c      0x28c CMakeFiles/firmware.dir/main.c.obj
+                0xc000029c                main
+ *(.text .text.*)
+ .text.gpio_port_is_valid
+                0xc0000528       0x34 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+ .text.gpio_pin_is_valid
+                0xc000055c       0x38 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+ .text.gpio_direction_register
+                0xc0000594       0x74 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+ .text.gpio_output_register
+                0xc0000608       0x80 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+ .text.gpio_function_register
+                0xc0000688       0x80 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+ .text.gpio_mux_register
+                0xc0000708       0x80 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+ .text.hal_gpio_set_direction
+                0xc0000788       0xd8 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+                0xc0000788                hal_gpio_set_direction
+ .text.hal_gpio_set_level
+                0xc0000860       0xd8 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+                0xc0000860                hal_gpio_set_level
+ .text.hal_gpio_set_function
+                0xc0000938      0x11c CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+                0xc0000938                hal_gpio_set_function
+ .text.hal_gpio_configure
+                0xc0000a54       0xc0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+                0xc0000a54                hal_gpio_configure
+ .text.timer_id_is_valid
+                0xc0000b14       0x38 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .text.timer_get_registers
+                0xc0000b4c      0x180 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .text.timer_stop_and_clear
+                0xc0000ccc       0x4c CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .text.hal_timer_get_instance_count
+                0xc0000d18       0x28 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+                0xc0000d18                hal_timer_get_instance_count
+ .text.hal_timer_init
+                0xc0000d40       0xd0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+                0xc0000d40                hal_timer_init
+ .text.hal_timer_deinit
+                0xc0000e10       0xa4 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+                0xc0000e10                hal_timer_deinit
+ .text.hal_timer_start
+                0xc0000eb4       0xac CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+                0xc0000eb4                hal_timer_start
+ .text.hal_timer_is_expired
+                0xc0000f60       0xa0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+                0xc0000f60                hal_timer_is_expired
+ .text.hal_timer_delay_us
+                0xc0001000       0xf4 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+                0xc0001000                hal_timer_delay_us
+ .text.uart_port_is_valid
+                0xc00010f4       0x48 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .text.uart0_config_is_supported
+                0xc000113c       0x74 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .text.uart1_clock_hz
+                0xc00011b0       0x2c CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .text.uart1_divide
+                0xc00011dc       0xac CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .text.uart1_init
+                0xc0001288      0x134 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .text.uart1_write
+                0xc00013bc       0x84 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .text.hal_uart_init
+                0xc0001440       0xc8 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+                0xc0001440                hal_uart_init
+ .text.hal_uart_write
+                0xc0001508       0xd8 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+                0xc0001508                hal_uart_write
+ .text.ecos_result_failed
+                0xc00015e0       0x34 libecos_component_CORE_RUNTIME.a(error.c.obj)
+                0xc00015e0                ecos_result_failed
+ .text.ecos_err_is_known
+                0xc0001614       0x50 libecos_component_CORE_RUNTIME.a(error.c.obj)
+                0xc0001614                ecos_err_is_known
+ .text.ecos_err_name
+                0xc0001664      0x19c libecos_component_CORE_RUNTIME.a(error.c.obj)
+                0xc0001664                ecos_err_name
+ .text.ecos_err_description
+                0xc0001800      0x19c libecos_component_CORE_RUNTIME.a(error.c.obj)
+                0xc0001800                ecos_err_description
+ .text.ecos_log_platform_write
+                0xc000199c       0x34 libecos_component_CORE_RUNTIME.a(log.c.obj)
+                0xc000199c                ecos_log_platform_write
+ .text.buffer_append_char
+                0xc00019d0       0x98 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .text.buffer_append_string
+                0xc0001a68       0x7c libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .text.buffer_append_repeat
+                0xc0001ae4       0x5c libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .text.decimal_digits
+                0xc0001b40      0x160 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .text.hexadecimal_digits
+                0xc0001ca0      0x10c libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .text.buffer_append_number
+                0xc0001dac      0x14c libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .text.signed_magnitude
+                0xc0001ef8       0x74 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .text.buffer_append_format
+                0xc0001f6c      0x518 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .text.source_basename
+                0xc0002484       0x8c libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .text.finish_truncated_record
+                0xc0002510       0xd0 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .text.ecos_log_set_writer
+                0xc00025e0       0x60 libecos_component_CORE_RUNTIME.a(log.c.obj)
+                0xc00025e0                ecos_log_set_writer
+ .text.ecos_log_vwrite
+                0xc0002640      0x274 libecos_component_CORE_RUNTIME.a(log.c.obj)
+                0xc0002640                ecos_log_vwrite
+ .text.ecos_log_write
+                0xc00028b4       0x74 libecos_component_CORE_RUNTIME.a(log.c.obj)
+                0xc00028b4                ecos_log_write
+ .text.ecos_log_error
+                0xc0002928       0xe8 libecos_component_CORE_RUNTIME.a(log.c.obj)
+                0xc0002928                ecos_log_error
+ .text.ecos_panic
+                0xc0002a10       0x40 libecos_component_CORE_RUNTIME.a(log.c.obj)
+                0xc0002a10                ecos_panic
+ .text.timer_map_hal_result
+                0xc0002a50       0x54 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+ .text.ecos_timer_get_instance_count
+                0xc0002aa4       0x38 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+                0xc0002aa4                ecos_timer_get_instance_count
+ .text.ecos_timer_delay_us
+                0xc0002adc       0x60 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+                0xc0002adc                ecos_timer_delay_us
+ .text.ecos_timer_delay_ms
+                0xc0002b3c       0xbc libecos_component_DRIVER_TIMER.a(timer.c.obj)
+                0xc0002b3c                ecos_timer_delay_ms
+ .text.console_map_uart_result
+                0xc0002bf8       0x54 libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+ .text.console_log_writer
+                0xc0002c4c       0x40 libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+ .text.bsp_console_init
+                0xc0002c8c       0x90 libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+                0xc0002c8c                bsp_console_init
+ .text.bsp_console_write
+                0xc0002d1c      0x188 libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+                0xc0002d1c                bsp_console_write
+ .text.led_is_valid
+                0xc0002ea4       0x34 libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+ .text.led_state_is_valid
+                0xc0002ed8       0x48 libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+ .text.led_map_gpio_result
+                0xc0002f20       0x54 libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+ .text.bsp_led_init
+                0xc0002f74       0xfc libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+                0xc0002f74                bsp_led_init
+ .text.bsp_led_set_state
+                0xc0003070       0xc4 libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+                0xc0003070                bsp_led_set_state
+ .text.gpio_port_is_valid
+                0xc0003134       0x34 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+ .text.gpio_pin_is_valid
+                0xc0003168       0x38 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+ .text.gpio_direction_is_valid
+                0xc00031a0       0x48 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+ .text.gpio_level_is_valid
+                0xc00031e8       0x48 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+ .text.gpio_function_is_valid
+                0xc0003230       0x34 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+ .text.gpio_map_hal_result
+                0xc0003264       0x54 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+ .text.ecos_gpio_configure
+                0xc00032b8       0xd8 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+                0xc00032b8                ecos_gpio_configure
+ .text.ecos_gpio_set_level
+                0xc0003390       0x94 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+                0xc0003390                ecos_gpio_set_level
+ .text.uart_port_is_valid
+                0xc0003424       0x34 libecos_component_DRIVER_UART.a(uart.c.obj)
+ .text.uart_map_hal_result
+                0xc0003458       0x54 libecos_component_DRIVER_UART.a(uart.c.obj)
+ .text.ecos_uart_init
+                0xc00034ac      0x124 libecos_component_DRIVER_UART.a(uart.c.obj)
+                0xc00034ac                ecos_uart_init
+ .text.ecos_uart_write
+                0xc00035d0       0x98 libecos_component_DRIVER_UART.a(uart.c.obj)
+                0xc00035d0                ecos_uart_write
+                0xc0003668                        . = ALIGN (0x4)
+                0xc0003668                        _text_ed = .
+                0x00000001                        ASSERT ((_text_op == main), PSRAM entry must point to main)
+                0x3000379c                        _rodata_start = LOADADDR (.rodata)
+
+.rodata         0xc0003668      0x400 load address 0x3000379c
+                0xc0003668                        _rodata_op = .
+ *(.rodata .rodata.*)
+ .rodata        0xc0003668      0x103 CMakeFiles/firmware.dir/main.c.obj
+ *fill*         0xc000376b        0x1 
+ .rodata        0xc000376c      0x1d6 libecos_component_CORE_RUNTIME.a(error.c.obj)
+ *fill*         0xc0003942        0x2 
+ .rodata        0xc0003944       0x64 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .rodata.powers.1
+                0xc00039a8       0xa0 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .rodata.led_gpios
+                0xc0003a48       0x10 libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+ *(.srodata .srodata.*)
+ .srodata.level_characters
+                0xc0003a58        0x5 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ *fill*         0xc0003a5d        0x3 
+ .srodata.marker.0
+                0xc0003a60        0x6 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ *(.eh_frame*)
+                0xc0003a68                        . = ALIGN (0x4)
+ *fill*         0xc0003a66        0x2 
+                0xc0003a68                        _rodata_ed = .
+                0x30003b9c                        _data_start = LOADADDR (.data)
+
+.rela.dyn       0xc0003a68        0x0 load address 0x30003b9c
+ .relaentry     0xc0003a68        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/start.S.obj
+ .relaentry.boot
+                0xc0003a68        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/start.S.obj
+ .relassbl.boot
+                0xc0003a68        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/start.S.obj
+ .rela.text.ecos_log_vwrite
+                0xc0003a68        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/start.S.obj
+
+.data           0xc0003a68        0x4 load address 0x30003b9c
+                0xc0003a68                        _data_op = .
+                0xc0003a68                        _sdata = .
+ *(.data .data.*)
+ *(.sdata .sdata.*)
+ .sdata.current_log_level
+                0xc0003a68        0x4 libecos_component_CORE_RUNTIME.a(log.c.obj)
+                0xc0003a6c                        . = ALIGN (0x4)
+                0xc0003a6c                        _edata = .
+                0xc0003a6c                        _data_ed = .
+                0x30003b9c                        _sidata = _data_start
+
+.bss            0xc0003a6c       0x1c load address 0x30003ba0
+                0xc0003a6c                        _bss_op = .
+                0xc0003a6c                        _sbss = .
+ *(.bss .bss.*)
+ *(.sbss .sbss.*)
+ .sbss.timer_initialized
+                0xc0003a6c        0x4 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .sbss.log_writer
+                0xc0003a70        0x4 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .sbss.log_writer_context
+                0xc0003a74        0x4 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .sbss.panic_handler
+                0xc0003a78        0x4 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .sbss.panic_handler_context
+                0xc0003a7c        0x4 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .sbss.previous_was_carriage_return
+                0xc0003a80        0x1 libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+ .sbss.leds_initialized
+                0xc0003a81        0x1 libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+ *fill*         0xc0003a82        0x2 
+ .sbss.uart_initialized
+                0xc0003a84        0x2 libecos_component_DRIVER_UART.a(uart.c.obj)
+ *(COMMON)
+                0xc0003a88                        . = ALIGN (0x4)
+ *fill*         0xc0003a86        0x2 
+                0xc0003a88                        _ebss = .
+                0xc0003a88                        _bss_ed = .
+                0xc0004000                        _stack_top = ALIGN (0x1000)
+                0xc0104000                        . = (_stack_top + 0x100000)
+                0xc0104000                        _stack_pointer = .
+                0xc0104000                        _heap_start = ALIGN (0x1000)
+LOAD CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/start.S.obj
+LOAD CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/loader.c.obj
+LOAD CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+LOAD CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+LOAD CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+LOAD CMakeFiles/firmware.dir/main.c.obj
+LOAD libecos_component_CORE_RUNTIME.a
+LOAD libecos_component_DRIVER_TIMER.a
+LOAD libecos_component_BSP_STARRYSKY_L4_C3.a
+LOAD libecos_component_DRIVER_GPIO.a
+LOAD libecos_component_DRIVER_UART.a
+LOAD libecos_component_CORE_RUNTIME.a
+LOAD libecos_component_LIBC.a
+LOAD libecos_component_LIBGCC.a
+OUTPUT(retrosoc_fw.elf elf32-littleriscv)
+
+.riscv.attributes
+                0x00000000       0x1c
+ .riscv.attributes
+                0x00000000       0x1a CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/start.S.obj
+ .riscv.attributes
+                0x0000001a       0x1c CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/loader.c.obj
+ .riscv.attributes
+                0x00000036       0x1c CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+ .riscv.attributes
+                0x00000052       0x1c CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .riscv.attributes
+                0x0000006e       0x1c CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .riscv.attributes
+                0x0000008a       0x1c CMakeFiles/firmware.dir/main.c.obj
+ .riscv.attributes
+                0x000000a6       0x1c libecos_component_CORE_RUNTIME.a(error.c.obj)
+ .riscv.attributes
+                0x000000c2       0x1c libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .riscv.attributes
+                0x000000de       0x1c libecos_component_DRIVER_TIMER.a(timer.c.obj)
+ .riscv.attributes
+                0x000000fa       0x1c libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+ .riscv.attributes
+                0x00000116       0x1c libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+ .riscv.attributes
+                0x00000132       0x1c libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+ .riscv.attributes
+                0x0000014e       0x1c libecos_component_DRIVER_UART.a(uart.c.obj)
+
+.comment        0x00000000       0x33
+ .comment       0x00000000       0x33 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/loader.c.obj
+                                 0x34 (size before relaxing)
+ .comment       0x00000033        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+                                 0x34 (size before relaxing)
+ .comment       0x00000033        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+                                 0x34 (size before relaxing)
+ .comment       0x00000033        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+                                 0x34 (size before relaxing)
+ .comment       0x00000033        0x0 CMakeFiles/firmware.dir/main.c.obj
+                                 0x34 (size before relaxing)
+ .comment       0x00000033        0x0 libecos_component_CORE_RUNTIME.a(error.c.obj)
+                                 0x34 (size before relaxing)
+ .comment       0x00000033        0x0 libecos_component_CORE_RUNTIME.a(log.c.obj)
+                                 0x34 (size before relaxing)
+ .comment       0x00000033        0x0 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+                                 0x34 (size before relaxing)
+ .comment       0x00000033        0x0 libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+                                 0x34 (size before relaxing)
+ .comment       0x00000033        0x0 libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+                                 0x34 (size before relaxing)
+ .comment       0x00000033        0x0 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+                                 0x34 (size before relaxing)
+ .comment       0x00000033        0x0 libecos_component_DRIVER_UART.a(uart.c.obj)
+                                 0x34 (size before relaxing)
+
+.note.GNU-stack
+                0x00000000        0x0
+ .note.GNU-stack
+                0x00000000        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/loader.c.obj
+ .note.GNU-stack
+                0x00000000        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+ .note.GNU-stack
+                0x00000000        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .note.GNU-stack
+                0x00000000        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .note.GNU-stack
+                0x00000000        0x0 CMakeFiles/firmware.dir/main.c.obj
+ .note.GNU-stack
+                0x00000000        0x0 libecos_component_CORE_RUNTIME.a(error.c.obj)
+ .note.GNU-stack
+                0x00000000        0x0 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .note.GNU-stack
+                0x00000000        0x0 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+ .note.GNU-stack
+                0x00000000        0x0 libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+ .note.GNU-stack
+                0x00000000        0x0 libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+ .note.GNU-stack
+                0x00000000        0x0 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+ .note.GNU-stack
+                0x00000000        0x0 libecos_component_DRIVER_UART.a(uart.c.obj)
+
+.debug_line     0x00000000     0x3a15
+ .debug_line    0x00000000       0x5a CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/start.S.obj
+ .debug_line    0x0000005a      0x3f4 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/loader.c.obj
+ .debug_line    0x0000044e      0x517 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+ .debug_line    0x00000965      0x81b CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .debug_line    0x00001180      0x7a9 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .debug_line    0x00001929      0x20f CMakeFiles/firmware.dir/main.c.obj
+ .debug_line    0x00001b38      0x1b8 libecos_component_CORE_RUNTIME.a(error.c.obj)
+ .debug_line    0x00001cf0      0xc10 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .debug_line    0x00002900      0x359 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+ .debug_line    0x00002c59      0x3bf libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+ .debug_line    0x00003018      0x27a libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+ .debug_line    0x00003292      0x425 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+ .debug_line    0x000036b7      0x35e libecos_component_DRIVER_UART.a(uart.c.obj)
+
+.debug_line_str
+                0x00000000      0x8fc
+ .debug_line_str
+                0x00000000      0x8fc CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/start.S.obj
+                                 0x7c (size before relaxing)
+ .debug_line_str
+                0x000008fc        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/loader.c.obj
+                                0x18e (size before relaxing)
+ .debug_line_str
+                0x000008fc        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+                                0x220 (size before relaxing)
+ .debug_line_str
+                0x000008fc        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+                                0x227 (size before relaxing)
+ .debug_line_str
+                0x000008fc        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+                                0x229 (size before relaxing)
+ .debug_line_str
+                0x000008fc        0x0 CMakeFiles/firmware.dir/main.c.obj
+                                0x22d (size before relaxing)
+ .debug_line_str
+                0x000008fc        0x0 libecos_component_CORE_RUNTIME.a(error.c.obj)
+                                0x1ba (size before relaxing)
+ .debug_line_str
+                0x000008fc        0x0 libecos_component_CORE_RUNTIME.a(log.c.obj)
+                                0x1cc (size before relaxing)
+ .debug_line_str
+                0x000008fc        0x0 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+                                0x253 (size before relaxing)
+ .debug_line_str
+                0x000008fc        0x0 libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+                                0x22b (size before relaxing)
+ .debug_line_str
+                0x000008fc        0x0 libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+                                0x256 (size before relaxing)
+ .debug_line_str
+                0x000008fc        0x0 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+                                0x24a (size before relaxing)
+ .debug_line_str
+                0x000008fc        0x0 libecos_component_DRIVER_UART.a(uart.c.obj)
+                                0x253 (size before relaxing)
+
+.debug_info     0x00000000     0x38fb
+ .debug_info    0x00000000       0x24 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/start.S.obj
+ .debug_info    0x00000024      0x2ed CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/loader.c.obj
+ .debug_info    0x00000311      0x4ce CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+ .debug_info    0x000007df      0x661 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .debug_info    0x00000e40      0x485 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .debug_info    0x000012c5      0x381 CMakeFiles/firmware.dir/main.c.obj
+ .debug_info    0x00001646      0x1b9 libecos_component_CORE_RUNTIME.a(error.c.obj)
+ .debug_info    0x000017ff      0x9c6 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .debug_info    0x000021c5      0x47e libecos_component_DRIVER_TIMER.a(timer.c.obj)
+ .debug_info    0x00002643      0x474 libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+ .debug_info    0x00002ab7      0x410 libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+ .debug_info    0x00002ec7      0x5b4 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+ .debug_info    0x0000347b      0x480 libecos_component_DRIVER_UART.a(uart.c.obj)
+
+.debug_abbrev   0x00000000     0x10ac
+ .debug_abbrev  0x00000000       0x14 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/start.S.obj
+ .debug_abbrev  0x00000014       0xf3 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/loader.c.obj
+ .debug_abbrev  0x00000107      0x13a CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+ .debug_abbrev  0x00000241      0x1f3 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .debug_abbrev  0x00000434      0x153 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .debug_abbrev  0x00000587      0x104 CMakeFiles/firmware.dir/main.c.obj
+ .debug_abbrev  0x0000068b       0xbf libecos_component_CORE_RUNTIME.a(error.c.obj)
+ .debug_abbrev  0x0000074a      0x290 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .debug_abbrev  0x000009da      0x14b libecos_component_DRIVER_TIMER.a(timer.c.obj)
+ .debug_abbrev  0x00000b25      0x14b libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+ .debug_abbrev  0x00000c70      0x197 libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+ .debug_abbrev  0x00000e07      0x15a libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+ .debug_abbrev  0x00000f61      0x14b libecos_component_DRIVER_UART.a(uart.c.obj)
+
+.debug_aranges  0x00000000      0x4c0
+ .debug_aranges
+                0x00000000       0x20 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/start.S.obj
+ .debug_aranges
+                0x00000020       0x38 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/loader.c.obj
+ .debug_aranges
+                0x00000058       0x78 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+ .debug_aranges
+                0x000000d0       0xb8 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .debug_aranges
+                0x00000188       0x78 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .debug_aranges
+                0x00000200       0x20 CMakeFiles/firmware.dir/main.c.obj
+ .debug_aranges
+                0x00000220       0x40 libecos_component_CORE_RUNTIME.a(error.c.obj)
+ .debug_aranges
+                0x00000260       0xb0 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .debug_aranges
+                0x00000310       0x70 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+ .debug_aranges
+                0x00000380       0x48 libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+ .debug_aranges
+                0x000003c8       0x40 libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+ .debug_aranges
+                0x00000408       0x70 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+ .debug_aranges
+                0x00000478       0x48 libecos_component_DRIVER_UART.a(uart.c.obj)
+
+.debug_str      0x00000000     0x135c
+ .debug_str     0x00000000     0x135c CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/start.S.obj
+                                 0x88 (size before relaxing)
+ .debug_str     0x0000135c        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/loader.c.obj
+                                0x1f8 (size before relaxing)
+ .debug_str     0x0000135c        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+                                0x4b8 (size before relaxing)
+ .debug_str     0x0000135c        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+                                0x43b (size before relaxing)
+ .debug_str     0x0000135c        0x0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+                                0x3d1 (size before relaxing)
+ .debug_str     0x0000135c        0x0 CMakeFiles/firmware.dir/main.c.obj
+                                0x389 (size before relaxing)
+ .debug_str     0x0000135c        0x0 libecos_component_CORE_RUNTIME.a(error.c.obj)
+                                0x24e (size before relaxing)
+ .debug_str     0x0000135c        0x0 libecos_component_CORE_RUNTIME.a(log.c.obj)
+                                0x5f0 (size before relaxing)
+ .debug_str     0x0000135c        0x0 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+                                0x431 (size before relaxing)
+ .debug_str     0x0000135c        0x0 libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+                                0x43c (size before relaxing)
+ .debug_str     0x0000135c        0x0 libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+                                0x485 (size before relaxing)
+ .debug_str     0x0000135c        0x0 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+                                0x63b (size before relaxing)
+ .debug_str     0x0000135c        0x0 libecos_component_DRIVER_UART.a(uart.c.obj)
+                                0x46c (size before relaxing)
+
+.debug_rnglists
+                0x00000000      0x378
+ .debug_rnglists
+                0x00000000       0x29 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/loader.c.obj
+ .debug_rnglists
+                0x00000029       0x5e CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+ .debug_rnglists
+                0x00000087       0x8e CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .debug_rnglists
+                0x00000115       0x5d CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .debug_rnglists
+                0x00000172       0x14 CMakeFiles/firmware.dir/main.c.obj
+ .debug_rnglists
+                0x00000186       0x2d libecos_component_CORE_RUNTIME.a(error.c.obj)
+ .debug_rnglists
+                0x000001b3       0x89 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .debug_rnglists
+                0x0000023c       0x51 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+ .debug_rnglists
+                0x0000028d       0x35 libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+ .debug_rnglists
+                0x000002c2       0x2d libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+ .debug_rnglists
+                0x000002ef       0x54 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+ .debug_rnglists
+                0x00000343       0x35 libecos_component_DRIVER_UART.a(uart.c.obj)
+
+.debug_frame    0x00000000     0x1230
+ .debug_frame   0x00000000       0xb0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/startup/loader.c.obj
+ .debug_frame   0x000000b0      0x1f0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/gpio/gpio.c.obj
+ .debug_frame   0x000002a0      0x330 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/timer/timer.c.obj
+ .debug_frame   0x000005d0      0x1f0 CMakeFiles/ecos_target_objects.dir/home/jason/.local/share/ecos/sdk/3.0.0/components/soc/ysyx-2512-2/hal/uart/uart.c.obj
+ .debug_frame   0x000007c0       0x2c CMakeFiles/firmware.dir/main.c.obj
+ .debug_frame   0x000007ec       0xd8 libecos_component_CORE_RUNTIME.a(error.c.obj)
+ .debug_frame   0x000008c4      0x304 libecos_component_CORE_RUNTIME.a(log.c.obj)
+ .debug_frame   0x00000bc8      0x1c8 libecos_component_DRIVER_TIMER.a(timer.c.obj)
+ .debug_frame   0x00000d90      0x100 libecos_component_BSP_STARRYSKY_L4_C3.a(console.c.obj)
+ .debug_frame   0x00000e90       0xd8 libecos_component_BSP_STARRYSKY_L4_C3.a(led.c.obj)
+ .debug_frame   0x00000f68      0x1c8 libecos_component_DRIVER_GPIO.a(gpio.c.obj)
+ .debug_frame   0x00001130      0x100 libecos_component_DRIVER_UART.a(uart.c.obj)

@@ -1,0 +1,10 @@
+schema: 1
+name: blink
+sources:
+  - main.c
+  - src/led.c
+components:
+  - driver-timer
+requires:
+  - console
+  - led

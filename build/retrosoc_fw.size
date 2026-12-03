@@ -1,0 +1,21 @@
+/home/jason/ecos-workspace/myblink/build/retrosoc_fw.elf  :
+section              size         addr
+.fsbl                 308    805306368
+.ssbl                 668   3221225472
+.text               13260   3221226140
+.rodata              1024   3221239400
+.data                   4   3221240424
+.bss                   28   3221240428
+.riscv.attributes      28            0
+.comment               51            0
+.debug_line         14869            0
+.debug_line_str      2300            0
+.debug_info         14587            0
+.debug_abbrev        4268            0
+.debug_aranges       1216            0
+.debug_str           4956            0
+.debug_rnglists       888            0
+.debug_frame         4656            0
+Total               63111
+
+
