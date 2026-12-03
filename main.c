@@ -1,15 +1,16 @@
 #include "led.h"
+#include "seg.h"
+#include "timer.h"
+#include "ecos/driver/timer.h"
 #include "ecos/bsp/console.h"
 #include "ecos/log.h"
 
 #define LOG_TAG "MYTEST"
 #define CHECK(expr) ECOS_PANIC_ON_ERROR(LOG_TAG, expr, #expr)
 
-
-int main(){
+void test_led() {
     CHECK(bsp_console_init());
     CHECK(led_init());
-
     (void)ECOS_LOGI(LOG_TAG, "LED functional test started");
 
     for (;;) {
@@ -55,6 +56,33 @@ int main(){
         CHECK(led_all_off());
         (void)ECOS_LOGI(LOG_TAG, "LED test completed");
         CHECK(led_delay_ms(2000));
+    }
+}
+
+
+void test_seg() {
+    CHECK(seg_init());
+    CHECK(seg_set_brightness(5u));
+
+    CHECK(seg_set_display(SEG_DIGIT_1, '2'));
+    CHECK(seg_set_display(SEG_DIGIT_2, '0'));
+    CHECK(seg_set_display(SEG_DIGIT_3, '2'));
+    CHECK(seg_set_display(SEG_DIGIT_4, '6'));
+}
+
+
+
+int main(){
+    CHECK(bsp_console_init());
+
+    (void)ECOS_LOGI(LOG_TAG, "mtime monitor started");
+
+    for (;;) {
+        uint32_t ticks = timer_get_ticks();
+
+        (void)ECOS_LOGI(LOG_TAG, "mtime = %u", (unsigned int)ticks);
+
+        timer_delay_ms(500u);
     }
     
     return 0;

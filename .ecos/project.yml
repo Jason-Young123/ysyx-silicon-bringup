@@ -1,6 +1,6 @@
 schema: 2
-name: "myproject"
-example: "myproject"
+name: "ysyx-silicon-bringup"
+example: "ysyx-silicon-bringup"
 board: "starrysky-l4-c3"
 target: "ysyx-2512-2"
 profile: null

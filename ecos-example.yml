@@ -1,10 +1,15 @@
 schema: 1
-name: myproject
+name: ysyx-silicon-bringup
 sources:
   - main.c
+  - src/timer.c
   - src/led.c
+  - src/seg.c
 components:
   - driver-timer
+  - driver-gpio
+  - device-tm1650
 requires:
   - console
   - led
+  - tm1650

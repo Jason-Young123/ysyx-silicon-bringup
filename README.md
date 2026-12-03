@@ -93,3 +93,16 @@ write successful !!!
 - [ECOS 开发入门](https://embedded.openecos.com/zh-cn/latest/page/brd/starry-sky-l/v4.0/)
 - [ECOS 快速上手](https://embedded.openecos.com/zh-cn/latest/page/sdk/v3.0/quickstart/)
 - [板卡教程](https://fa45epzd9c7.feishu.cn/wiki/IZSWwfrChiQmbVkvMIqc988Kntd)
+
+
+
+
+## CPU 主频测量
+
+CPU Clock Frequency Test
+------------------------
+Expected Frequency : 25 MHz
+Measured Frequency : 24.999649 MHz
+Relative Deviation : 0.001404%
+Measurement Method : CLINT mtime + Windows perf_counter_ns
+Samples            : 31
