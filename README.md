@@ -97,7 +97,7 @@ write successful !!!
 
 
 
-## CPU 主频测量
+## CPU 主频测量(utils/measure.py)
 
 - Expected Frequency : 25 MHz
 - Measured Frequency : 24.999649 MHz

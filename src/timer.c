@@ -1,97 +1,70 @@
 #include "timer.h"
 
-#include <stdint.h>
+#define MTIME_ADDR          ((uintptr_t)0x02000000u)
+#define MTIME_HZ            25000000u
+#define TICKS_PER_US        25u
+#define TICKS_PER_MS        25000u
+#define MAX_WAIT_TICKS      0x7FFFFFFFu
 
-#define TIMER_MAX_INTERVAL_TICKS 0x7FFFFFFFu
-#define TIMER_FREQ_MHZ ((uint32_t)TIMER_MTIME_FREQ_MHZ)
-#define TIMER_MAX_DELAY_US (TIMER_MAX_INTERVAL_TICKS / TIMER_FREQ_MHZ)
-#define TIMER_TICKS_PER_MS (TIMER_FREQ_MHZ * 1000u)
-#define TIMER_TICKS_PER_S (TIMER_FREQ_MHZ * 1000000u)
-#define TIMER_MAX_DELAY_MS (TIMER_MAX_INTERVAL_TICKS / TIMER_TICKS_PER_MS)
-#define TIMER_MAX_DELAY_S (TIMER_MAX_INTERVAL_TICKS / TIMER_TICKS_PER_S)
-
-static inline __attribute__((always_inline)) uint32_t timer_mtime_read_low(void)
+static inline __attribute__((always_inline)) uint32_t mtime_read(void)
 {
-    return *(volatile const uint32_t *)(uintptr_t)TIMER_MTIME_BASE;
+    return *(volatile const uint32_t *)MTIME_ADDR;
 }
 
-/* Keep the polling loop optimized even when the project is built with -O0. */
-#if defined(__GNUC__) && !defined(__clang__)
-#define TIMER_FAST_CODE __attribute__((optimize("O2"), noinline))
-#else
-#define TIMER_FAST_CODE __attribute__((noinline))
-#endif
-
-static TIMER_FAST_CODE void timer_wait_ticks_once(uint32_t ticks)
+static __attribute__((noinline, optimize("O2"))) void timer_wait_ticks(uint32_t ticks)
 {
-    uint32_t start = timer_mtime_read_low();
-    while ((uint32_t)(timer_mtime_read_low() - start) < ticks)
+    uint32_t start = mtime_read();
+    while ((uint32_t)(mtime_read() - start) < ticks)
         ;
 }
 
-static inline __attribute__((always_inline)) uint32_t timer_us_to_ticks(uint32_t us)
+__attribute__((optimize("O2"))) uint32_t timer_get_ticks(void)
 {
-#if TIMER_MTIME_FREQ_MHZ == 50
-    return (us << 5) + (us << 4) + (us << 1);
-#elif TIMER_MTIME_FREQ_MHZ == 25
-    return (us << 4) + (us << 3) + us;
-#else
-    uint32_t result = 0u;
-    uint32_t value = us;
-    uint32_t factor = TIMER_FREQ_MHZ;
-
-    while (factor != 0u) {
-        if ((factor & 1u) != 0u)
-            result += value;
-        factor >>= 1u;
-        if (factor != 0u)
-            value <<= 1u;
-    }
-    return result;
-#endif
+    return mtime_read();
 }
 
-uint32_t timer_get_ticks(void)
+__attribute__((optimize("O2"))) void timer_delay_ticks(uint32_t ticks)
 {
-    return timer_mtime_read_low();
-}
-
-void timer_delay_ticks(uint32_t ticks)
-{
-    while (ticks > TIMER_MAX_INTERVAL_TICKS) {
-        timer_wait_ticks_once(TIMER_MAX_INTERVAL_TICKS);
-        ticks -= TIMER_MAX_INTERVAL_TICKS;
+    while (ticks > MAX_WAIT_TICKS) {
+        timer_wait_ticks(MAX_WAIT_TICKS);
+        ticks -= MAX_WAIT_TICKS;
     }
     if (ticks != 0u)
-        timer_wait_ticks_once(ticks);
+        timer_wait_ticks(ticks);
 }
 
-void timer_delay_us(uint32_t us)
+__attribute__((optimize("O2"))) void timer_delay_us(uint32_t us)
 {
-    while (us > TIMER_MAX_DELAY_US) {
-        timer_wait_ticks_once(timer_us_to_ticks(TIMER_MAX_DELAY_US));
-        us -= TIMER_MAX_DELAY_US;
+    const uint32_t max_us = MAX_WAIT_TICKS / TICKS_PER_US;
+
+    while (us > max_us) {
+        timer_wait_ticks(max_us * TICKS_PER_US);
+        us -= max_us;
     }
     if (us != 0u)
-        timer_wait_ticks_once(timer_us_to_ticks(us));
+        timer_wait_ticks(us * TICKS_PER_US);
 }
 
-void timer_delay_ms(uint32_t ms)
+__attribute__((optimize("O2"))) void timer_delay_ms(uint32_t ms)
 {
-    while (ms != 0u) {
-        uint32_t chunk = ms > TIMER_MAX_DELAY_MS ? TIMER_MAX_DELAY_MS : ms;
-        uint32_t us = (chunk << 10) - (chunk << 4) - (chunk << 3);
-        timer_delay_us(us);
-        ms -= chunk;
+    const uint32_t max_ms = MAX_WAIT_TICKS / TICKS_PER_MS;
+
+    while (ms > max_ms) {
+        timer_wait_ticks(max_ms * TICKS_PER_MS);
+        ms -= max_ms;
     }
+    if (ms != 0u)
+        timer_wait_ticks(ms * TICKS_PER_MS);
 }
 
-void timer_delay_s(uint32_t seconds)
+__attribute__((optimize("O2"))) void timer_delay_s(uint32_t seconds)
 {
-    while (seconds != 0u) {
-        uint32_t chunk = seconds > TIMER_MAX_DELAY_S ? TIMER_MAX_DELAY_S : seconds;
-        uint32_t ms = (chunk << 10) - (chunk << 4) - (chunk << 3);
-        timer_delay_ms(ms);
-        seconds -= chunk;
+    const uint32_t max_seconds = MAX_WAIT_TICKS / MTIME_HZ;
+
+    while (seconds > max_seconds) {
+        timer_wait_ticks(max_seconds * MTIME_HZ);
+        seconds -= max_seconds;
     }
+    if (seconds != 0u)
+        timer_wait_ticks(seconds * MTIME_HZ);
 }

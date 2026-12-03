@@ -5,6 +5,7 @@ sources:
   - src/timer.c
   - src/led.c
   - src/seg.c
+  - tests/test_id.c
 components:
   - driver-timer
   - driver-gpio
