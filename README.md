@@ -1,27 +1,95 @@
-# Blink 示例
+# YSYX Silicon Bring-up
 
-该示例初始化板卡 Console、LED BSP 和 Timer Driver，使板载 LED 0 以 500 ms 的
-间隔交替点亮和熄灭，并通过串口输出初始化及运行日志。
+## 项目简介
 
-## 支持板卡
+本仓库用于一生一芯（YSYX）2306 期芯片的回片功能测试，基于 StarrySky-L4-C3 开发板及 ECOS Embedded SDK 3.0，开展板载外设验证、嵌入式应用开发及 CoreMark 性能测试。
 
-| 板卡 | `--board` 参数 | 支持状态 | 说明 |
-| --- | --- | --- | --- |
-| StarrySky L4C1 | `starrysky-l4-c1` 或 `l4c1` | 支持 | LED 0 为 `GPIO1[5]`，低电平点亮 |
-| StarrySky T1-Pico | `starrysky-t1-pico` 或 `t1-pico` | 支持 | LED 0 为 `GPIOD4`，低电平点亮 |
+- 开发板：StarrySky-L4-C3
+- 开发环境：Windows 11 + WSL2 Ubuntu 22.04
+- 开发工具：ECOS Embedded SDK 3.0
 
-当前示例要求板卡同时提供 `console`、`led` 资源，并要求对应 Target 支持 Timer。
-以上两块板卡均已提供相应的 LED BSP 和 Timer HAL。
+## 操作备忘录
 
-## 创建和构建
+### 1. 编译固件（WSL）
+
+在项目根目录执行：
 
 ```bash
-ecos project create blink --board starrysky-l4-c1
-cd blink
-ecos build
+ecos build --project .
 ```
 
-使用 StarrySky T1-Pico 时，将创建命令中的板卡参数改为 `--board t1-pico`。
+编译产物：`build/retrosoc_fw.bin`。
 
-构建完成后，固件产物位于工程的 `build/` 目录。烧录并连接板卡串口后，LED 0
-每 500 ms 切换一次状态，串口会输出 Blink 启动及运行信息。
+### 2. 串口调试（Windows PowerShell）
+
+```powershell
+python -m serial.tools.list_ports
+python -m serial.tools.miniterm COM3 115200 --filter direct
+```
+
+打开串口后，按下开发板 RESET 键即可查看启动日志。使用 `Ctrl+]` 退出串口终端。
+
+### 3. USB 设备直通（Windows PowerShell）
+
+连接开发板，将 LINK 开关拨至烧录模式，重新上电。
+
+```powershell
+usbipd list
+```
+
+寻找 VID:PID 为 `1a86:5722` 的 USB 大容量存储设备：
+
+```text
+1-8    1a86:5722    USB 大容量存储设备
+```
+
+以管理员身份执行：
+
+```powershell
+usbipd bind --busid 1-8
+usbipd attach --wsl --busid 1-8
+```
+
+BUSID 以实际识别结果为准，`bind` 通常仅需执行一次。
+
+### 4. 固件烧录（WSL）
+
+在项目根目录执行：
+
+```bash
+DEV=$(sudo blkid -L YSYX-HFPLnk)
+echo "$DEV"
+sudo mkdir -p /mnt/hfplink
+sudo mount -t vfat -o sync "$DEV" /mnt/hfplink
+sudo cp -v ./build/retrosoc_fw.bin /mnt/hfplink/
+sync
+```
+
+### 5. 检查烧录结果（WSL）
+
+```bash
+sudo umount /mnt/hfplink
+sudo mount -t vfat -o ro "$DEV" /mnt/hfplink
+cat /mnt/hfplink/STATE.TXT
+```
+
+烧录成功时板上蓝色led闪烁并显示：
+
+```text
+write successful !!!
+```
+
+### 6. 开发板运行
+
+- 关闭开发板电源。
+- 将 LINK 开关拨回运行模式。
+- 重新上电运行。
+- 打开 Windows 串口终端，观察程序输出及运行现象。
+
+## 参考资料
+
+- [ECOS Embedded SDK](https://github.com/openecos-projects/embedded-sdk)
+- [ECOS 官方文档](https://embedded.openecos.com/)
+- [ECOS 开发入门](https://embedded.openecos.com/zh-cn/latest/page/brd/starry-sky-l/v4.0/)
+- [ECOS 快速上手](https://embedded.openecos.com/zh-cn/latest/page/sdk/v3.0/quickstart/)
+- [板卡教程](https://fa45epzd9c7.feishu.cn/wiki/IZSWwfrChiQmbVkvMIqc988Kntd)
