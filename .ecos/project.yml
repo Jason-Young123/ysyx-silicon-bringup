@@ -1,0 +1,10 @@
+schema: 2
+name: "myproject"
+example: "myproject"
+board: "starrysky-l4-c3"
+target: "ysyx-2512-2"
+profile: null
+sdk:
+  id: "ecos-embedded-sdk"
+  version: "3.0.0"
+  registration: "3.0.0"

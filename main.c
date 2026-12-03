@@ -1,52 +1,61 @@
+#include "led.h"
 #include "ecos/bsp/console.h"
-#include "ecos/bsp/led.h"
-#include "ecos/driver/timer.h"
 #include "ecos/log.h"
 
-#define BLINK_DELAY_MS 500u
-#define LOG_TAG "blink"
+#define LOG_TAG "MYTEST"
+#define CHECK(expr) ECOS_PANIC_ON_ERROR(LOG_TAG, expr, #expr)
 
-int main(void)
-{
-    int timer_count;
 
-    ECOS_PANIC_ON_ERROR(
-        LOG_TAG, bsp_console_init(), "initialize console"
-    );
+int main(){
+    CHECK(bsp_console_init());
+    CHECK(led_init());
 
-    (void)ECOS_LOGI(LOG_TAG, "Starting blink example");
-
-    timer_count = ecos_timer_get_instance_count();
-    ECOS_PANIC_ON_ERROR(LOG_TAG, timer_count, "query timers");
-    if (timer_count < 1)
-        ECOS_PANIC_ON_ERROR(
-            LOG_TAG, ECOS_ERR_NOT_FOUND, "find default timer"
-        );
-
-    ECOS_PANIC_ON_ERROR(LOG_TAG, bsp_led_init(), "initialize LED");
-
-    (void)ECOS_LOGI(LOG_TAG, "Blinking LED 0 every %u ms", BLINK_DELAY_MS);
+    (void)ECOS_LOGI(LOG_TAG, "LED functional test started");
 
     for (;;) {
-        ECOS_PANIC_ON_ERROR(
-            LOG_TAG,
-            bsp_led_set_state(BSP_LED_0, BSP_LED_ON),
-            "turn LED on"
-        );
-        ECOS_PANIC_ON_ERROR(
-            LOG_TAG,
-            ecos_timer_delay_ms(ECOS_TIMER_DEFAULT, BLINK_DELAY_MS),
-            "wait after turning LED on"
-        );
-        ECOS_PANIC_ON_ERROR(
-            LOG_TAG,
-            bsp_led_set_state(BSP_LED_0, BSP_LED_OFF),
-            "turn LED off"
-        );
-        ECOS_PANIC_ON_ERROR(
-            LOG_TAG,
-            ecos_timer_delay_ms(ECOS_TIMER_DEFAULT, BLINK_DELAY_MS),
-            "wait after turning LED off"
-        );
+        // 1. Single LED blink
+        (void)ECOS_LOGI(LOG_TAG, "[1/6] Single LED blink");
+        CHECK(led_blink(BSP_LED_0, 200, 200, 3));
+        CHECK(led_blink(BSP_LED_1, 200, 200, 3));
+        CHECK(led_delay_ms(500));
+
+        // 2. All LEDs blink
+        (void)ECOS_LOGI(LOG_TAG, "[2/6] All LEDs blink");
+        CHECK(led_all_blink(300, 300, 3));
+        CHECK(led_delay_ms(500));
+
+        // 3. Forward chase
+        (void)ECOS_LOGI(LOG_TAG, "[3/6] Forward chase");
+        CHECK(led_chase(150, 10, false));
+        CHECK(led_delay_ms(500));
+
+        // 4. Reverse chase
+        (void)ECOS_LOGI(LOG_TAG, "[4/6] Reverse chase");
+        CHECK(led_chase(150, 10, true));
+        CHECK(led_delay_ms(500));
+
+        // 5. LED toggle
+        (void)ECOS_LOGI(LOG_TAG, "[5/6] LED toggle");
+        CHECK(led_all_off());
+        CHECK(led_on(BSP_LED_0));
+        for (int i = 0; i < 10; ++i) {
+            CHECK(led_all_toggle());
+            CHECK(led_delay_ms(200));
+        }
+        CHECK(led_all_off());
+        CHECK(led_delay_ms(500));
+
+        // 6. Binary counter
+        (void)ECOS_LOGI(LOG_TAG, "[6/6] Binary counter");
+        for (uint32_t i = 0; i < 16; ++i) {
+            CHECK(led_set_mask(i & 0x03u));
+            CHECK(led_delay_ms(300));
+        }
+
+        CHECK(led_all_off());
+        (void)ECOS_LOGI(LOG_TAG, "LED test completed");
+        CHECK(led_delay_ms(2000));
     }
+    
+    return 0;
 }
