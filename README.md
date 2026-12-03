@@ -99,10 +99,8 @@ write successful !!!
 
 ## CPU 主频测量
 
-CPU Clock Frequency Test
-------------------------
-Expected Frequency : 25 MHz
-Measured Frequency : 24.999649 MHz
-Relative Deviation : 0.001404%
-Measurement Method : CLINT mtime + Windows perf_counter_ns
-Samples            : 31
+- Expected Frequency : 25 MHz
+- Measured Frequency : 24.999649 MHz
+- Relative Deviation : 0.001404%
+- Measurement Method : CLINT mtime + Windows perf_counter_ns
+- Samples            : 31
