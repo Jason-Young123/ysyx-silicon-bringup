@@ -104,3 +104,15 @@ write successful !!!
 - Relative Deviation : 0.001404%
 - Measurement Method : CLINT mtime + Windows perf_counter_ns
 - Samples            : 31
+
+
+## 不同循环节大小下的ALU指令CPI测量(tests/test_inst_alu.c)
+- Total Inst = 1000000
+- 循环节大小 = 2: CPI = 2.000
+- 循环节大小 = 3: CPI = 2.000
+- 循环节大小 = 4: CPI = 2.000
+- 循环节大小 = 5: CPI = 2.000
+- 循环节大小 = 6: CPI = 2.000
+- 循环节大小 = 7: CPI = 2.000
+- 循环节大小 = 8(no icache thrashing): CPI = 2.000
+- 循环节大小 = 8(icache thrashing): CPI ~ 40.000

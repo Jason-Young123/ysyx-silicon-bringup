@@ -183,7 +183,7 @@ static void test_function_call(void) {
 }
 
 
-/*int main(void) {
+int main(void) {
     CHECK(bsp_console_init());
 
     test_api_read();
@@ -196,11 +196,5 @@ static void test_function_call(void) {
     (void)ECOS_LOGI(LOG_TAG, "All tests completed");
 
     for (;;) __asm__ volatile("nop");
-}*/
-
-
-int main() {
-    CHECK(bsp_console_init());
-    test_id();
-    return 0;
 }
+
