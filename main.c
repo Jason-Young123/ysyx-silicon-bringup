@@ -153,8 +153,9 @@ int main(void) {
     //test_timer_rand();
 
     //test_led();
+    //test_seg();
 
-    test_seg();
+    test_key_with_seg();
 
     ECOS_LOGI("ok", "All tests completed");
 

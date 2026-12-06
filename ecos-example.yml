@@ -8,6 +8,7 @@ sources:
   - tests/test_timer.c
   - tests/test_led.c
   - tests/test_seg.c
+  - tests/test_key.c
 components:
   - driver-timer
   - driver-gpio

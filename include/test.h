@@ -19,6 +19,10 @@ void test_led(void);
 // test_seg.c
 void test_seg(void);
 
+// test_key.c
+void test_key_with_led(void);
+void test_key_with_seg(void);
+
 
 
 #endif
