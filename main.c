@@ -4,6 +4,7 @@
 #include "ecos/bsp/console.h"
 #include "ecos/log.h"
 #include "test.h"
+#include "app.h"
 
 //#define CHECK(expr) ECOS_PANIC_ON_ERROR("", expr, #expr)
 
@@ -157,9 +158,13 @@ int main(void) {
 
     //test_key_with_seg();
 
-    test_buzzer_notes();
+    //test_buzzer_notes();
 
-    ECOS_LOGI("ok", "All tests completed");
+    //test_lcd_fill_screen();
+
+    snake();
+
+    //ECOS_LOGI("ok", "All tests completed");
 
     for (;;) __asm__ volatile("nop");
 }

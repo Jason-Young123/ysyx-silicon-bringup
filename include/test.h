@@ -26,5 +26,8 @@ void test_key_with_seg(void);
 // test_buzzer.c
 void test_buzzer_notes(void);
 
+// test_lcd.c
+void test_lcd_fill_screen(void);
+
 
 #endif
