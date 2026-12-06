@@ -155,7 +155,9 @@ int main(void) {
     //test_led();
     //test_seg();
 
-    test_key_with_seg();
+    //test_key_with_seg();
+
+    test_buzzer_notes();
 
     ECOS_LOGI("ok", "All tests completed");
 

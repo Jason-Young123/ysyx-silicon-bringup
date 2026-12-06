@@ -23,6 +23,8 @@ void test_seg(void);
 void test_key_with_led(void);
 void test_key_with_seg(void);
 
+// test_buzzer.c
+void test_buzzer_notes(void);
 
 
 #endif
