@@ -3,70 +3,27 @@
 #include "timer.h"
 #include "ecos/bsp/console.h"
 #include "ecos/log.h"
-
 #include "test.h"
 
+//#define CHECK(expr) ECOS_PANIC_ON_ERROR("", expr, #expr)
+
 #define LOG_TAG "MYTEST"
-#define CHECK(expr) ECOS_PANIC_ON_ERROR(LOG_TAG, expr, #expr)
 
-static void test_led(void)
+
+/*static void test_seg(void)
 {
-    CHECK(led_init());
-    (void)ECOS_LOGI(LOG_TAG, "LED functional test started");
-
-    for (;;) {
-        (void)ECOS_LOGI(LOG_TAG, "[1/6] Single LED blink");
-        CHECK(led_blink(BSP_LED_0, 200u, 200u, 3u));
-        CHECK(led_blink(BSP_LED_1, 200u, 200u, 3u));
-        CHECK(led_delay_ms(500u));
-
-        (void)ECOS_LOGI(LOG_TAG, "[2/6] All LEDs blink");
-        CHECK(led_all_blink(300u, 300u, 3u));
-        CHECK(led_delay_ms(500u));
-
-        (void)ECOS_LOGI(LOG_TAG, "[3/6] Forward chase");
-        CHECK(led_chase(150u, 10u, false));
-        CHECK(led_delay_ms(500u));
-
-        (void)ECOS_LOGI(LOG_TAG, "[4/6] Reverse chase");
-        CHECK(led_chase(150u, 10u, true));
-        CHECK(led_delay_ms(500u));
-
-        (void)ECOS_LOGI(LOG_TAG, "[5/6] LED toggle");
-        CHECK(led_all_off());
-        CHECK(led_on(BSP_LED_0));
-        for (uint32_t i = 0u; i < 10u; ++i) {
-            CHECK(led_all_toggle());
-            CHECK(led_delay_ms(200u));
-        }
-        CHECK(led_all_off());
-        CHECK(led_delay_ms(500u));
-
-        (void)ECOS_LOGI(LOG_TAG, "[6/6] Binary counter");
-        for (uint32_t i = 0u; i < 16u; ++i) {
-            CHECK(led_set_mask(i & 0x03u));
-            CHECK(led_delay_ms(300u));
-        }
-
-        CHECK(led_all_off());
-        (void)ECOS_LOGI(LOG_TAG, "LED test completed");
-        CHECK(led_delay_ms(2000u));
-    }
-}
-
-static void test_seg(void)
-{
-    CHECK(seg_init());
-    CHECK(seg_set_brightness(0u));
-    CHECK(seg_set_display(SEG_DIGIT_1, '2'));
-    CHECK(seg_set_display(SEG_DIGIT_2, '0'));
-    CHECK(seg_set_display(SEG_DIGIT_3, '2'));
-    CHECK(seg_set_display(SEG_DIGIT_4, '6'));
-    CHECK(seg_set_brightness(5u));
+    seg_init();
+    seg_set_brightness(0u);
+    seg_set_display(SEG_DIGIT_1, '2');
+    seg_set_display(SEG_DIGIT_2, '0');
+    seg_set_display(SEG_DIGIT_3, '2');
+    seg_set_display(SEG_DIGIT_4, '6');
+    seg_set_brightness(5u);
     (void)ECOS_LOGI(LOG_TAG, "Seven-segment test: 2026");
-}
+}*/
 
 
+/*
 static void test_seg_timing(void)
 {
     uint32_t t[5];
@@ -180,20 +137,26 @@ static void test_function_call(void) {
     uint32_t dt = timer_get_ticks() - t0;
     s_sink = sum;
     report("EMPTY FUNCTION CALL", dt, 1000u);
-}
+}*/
 
 
 int main(void) {
-    CHECK(bsp_console_init());
+    bsp_console_init();
 
-    test_api_read();
-    test_direct_read();
-    test_volatile_store();
-    test_loop();
-    test_function_call();
+    //test_api_read();
+    //test_direct_read();
+    //test_volatile_store();
+    //test_loop();
+    //test_function_call();
     
+    //test_timer();
+    //test_timer_rand();
 
-    (void)ECOS_LOGI(LOG_TAG, "All tests completed");
+    //test_led();
+
+    test_seg();
+
+    ECOS_LOGI("ok", "All tests completed");
 
     for (;;) __asm__ volatile("nop");
 }

@@ -1,33 +1,21 @@
-#ifndef YSYX_SEG_H
-#define YSYX_SEG_H
+#ifndef YSYX_SILICON_BRINGUP_SEG_H
+#define YSYX_SILICON_BRINGUP_SEG_H
 
 #include <stdint.h>
-#include "ecos/error.h"
 
 typedef enum {
-    SEG_DIGIT_1 = 0,
-    SEG_DIGIT_2,
-    SEG_DIGIT_3,
-    SEG_DIGIT_4,
-    SEG_DIGIT_COUNT
+    SEG_DIGIT_0 = 0,
+    SEG_DIGIT_1 = 1,
+    SEG_DIGIT_2 = 2,
+    SEG_DIGIT_3 = 3,
+    SEG_DIGIT_COUNT = 4
 } seg_id_t;
 
-enum {
-    SEG_A  = 1u << 0,
-    SEG_B  = 1u << 1,
-    SEG_C  = 1u << 2,
-    SEG_D  = 1u << 3,
-    SEG_E  = 1u << 4,
-    SEG_F  = 1u << 5,
-    SEG_G  = 1u << 6,
-    SEG_DP = 1u << 7
-};
-
-ecos_err_t seg_init(void);
-ecos_err_t seg_deinit(void);
-ecos_err_t seg_clear(void);
-ecos_err_t seg_set_brightness(uint8_t level);
-ecos_err_t seg_set_display(seg_id_t seg_id, char value);
-ecos_err_t seg_set_raw(seg_id_t seg_id, uint8_t segments);
+void seg_init(void);
+void seg_set_brightness(uint32_t brightness);
+void seg_write_char(uint32_t id, char ch);
+void seg_write_byte(uint32_t id, uint8_t raw);
+void seg_display_deci(uint16_t value);
+void seg_display_hex(uint32_t value);
 
 #endif

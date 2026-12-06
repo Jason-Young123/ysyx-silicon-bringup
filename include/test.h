@@ -1,12 +1,24 @@
-#ifndef TEST_H
-#define TEST_H
+#ifndef YSYX_SILICON_BRINGUP_TEST_H
+#define YSYX_SILICON_BRINGUP_TEST_H
 
 #include <stdint.h>
 
+// test_id.c
 void test_id(void);
-//void test_inst_alu(void);
+// test_inst_alu.c
 void test_inst_alu_icache_miss(void);
 void test_inst_alu_icache_hit(uint32_t loops);
+
+// test_timer.c
+void test_timer(void);
+void test_timer_rand(void);
+
+// test_led.c
+void test_led(void);
+
+// test_seg.c
+void test_seg(void);
+
 
 
 #endif

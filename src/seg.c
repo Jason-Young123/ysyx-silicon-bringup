@@ -1,181 +1,191 @@
 #include "seg.h"
-#include "timer.h"
 
-#include <stdbool.h>
-#include "ecos/driver/gpio.h"
+#define SEG_DIR             (*(volatile uint32_t *)0x10101000u)
+#define SEG_OUT             (*(volatile uint32_t *)0x10101008u)
+#define SEG_FUNC            (*(volatile uint32_t *)0x1010101Cu)
+#define SEG_PIN_MASK        0x600u
+#define SEG_CMD_SYSTEM      0x48u
+#define SEG_ADDR_FIRST      0x68u //最高位数码管地址
+#define SEG_ADDR_LAST       0x6Eu //最低位数码管地址
+#define SEG_DEFAULT_BRIGHTNESS 5u
 
-#define SEG_DAT_PORT            ECOS_GPIO_PORT_1
-#define SEG_DAT_PIN             9u
-#define SEG_CLK_PORT            ECOS_GPIO_PORT_1
-#define SEG_CLK_PIN             10u
-#define SEG_HALF_PERIOD_US      3u
-#define SEG_BRIGHTNESS_MAX      8u
-#define SEG_DEFAULT_BRIGHTNESS  5u
-#define SEG_CMD_SYSTEM          0x48u
-#define SEG_DIGIT_ADDR_BASE     0x68u
-#define SEG_MODE_8               0x01u
+/* At 25 MHz, measured ~4 ticks per addi/bnez iteration.
+ * 20 iterations = ~80 ticks = ~3.2 us, plus entry/cache-miss overhead.
+ * Verify actual bus timing on silicon before reducing this count.
+ */
+#ifndef SEG_HALF_PERIOD_LOOPS
+#define SEG_HALF_PERIOD_LOOPS 20
+#endif
+#define SEG_STR_(x) #x
+#define SEG_STR(x) SEG_STR_(x)
+#define SEG_WAIT_ASM                        \
+    "li t2, " SEG_STR(SEG_HALF_PERIOD_LOOPS) "\n\t" \
+    ".balign 8\n\t"                        \
+    "1: addi t2, t2, -1\n\t"               \
+    "bnez t2, 1b\n\t"
 
-#define SEG_TRY(expr) do { ecos_err_t result = (expr); if (result != ECOS_OK) return result; } while (0)
 
-static bool s_initialized;
-static const ecos_gpio_config_t s_gpio_output = {
-    ECOS_GPIO_DIRECTION_OUTPUT, ECOS_GPIO_FUNCTION_GPIO
+
+
+static const uint8_t seg_font[16] = {
+    0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07,
+    0x7F, 0x6F, 0x77, 0x7C, 0x39, 0x5E, 0x79, 0x71
 };
-static const uint8_t s_font[16] = {
-    0x3Fu, 0x06u, 0x5Bu, 0x4Fu,
-    0x66u, 0x6Du, 0x7Du, 0x07u,
-    0x7Fu, 0x6Fu, 0x77u, 0x7Cu,
-    0x39u, 0x5Eu, 0x79u, 0x71u
-};
 
-static ecos_err_t seg_line_low(ecos_gpio_port_t port, uint8_t pin)
-{
-    return ecos_gpio_set_direction(port, pin, ECOS_GPIO_DIRECTION_OUTPUT);
+/* Send count independent START/address/data/STOP transactions.
+ * Packed data is little-endian in display order; count is 1 or 4.
+ * GPIO1 pins 9/10 are open-drain: DIR=1 drives low, DIR=0 releases.
+ * Preserve all other DIR bits from the initial snapshot.
+ * ACK clock is generated, but ACK status is intentionally not checked.
+ * RV32E: use only a0..a5 and t0..t2, no nested calls.
+ */
+static __attribute__((noinline, noclone, optimize("O2")))
+void seg_tx(uint32_t address, uint32_t packed, uint32_t count) {
+    register uint32_t addr __asm__("a0") = address;
+    register uint32_t data __asm__("a1") = packed;
+    register uint32_t left __asm__("a2") = count;
+
+    __asm__ volatile(
+        "lui a3, 0x10101\n\t"
+        "lw a4, 0(a3)\n\t"
+        "andi a4, a4, -1537\n\t"     // Clear SDA/SCL bits.
+
+        "2:\n\t"                     // Each digit/system transaction.
+        SEG_WAIT_ASM
+        "ori t0, a4, 512\n\t"       // START: SDA low, SCL high.
+        "sw t0, 0(a3)\n\t"
+        SEG_WAIT_ASM
+        "ori t0, t0, 1024\n\t"
+        "sw t0, 0(a3)\n\t"          // SCL low.
+        SEG_WAIT_ASM
+
+        "slli a5, %[addr], 8\n\t"
+        "andi t0, %[data], 255\n\t"
+        "or a5, a5, t0\n\t"
+        "not a5, a5\n\t"            // Invert logical bits for DIR.
+        "li t1, 16\n\t"
+
+        "3:\n\t"                     // Address and data, MSB first.
+        "srli t0, a5, 6\n\t"        // Current bit15 -> GPIO bit9.
+        "andi t0, t0, 512\n\t"
+        "or t0, t0, a4\n\t"
+        "ori t0, t0, 1024\n\t"
+        "sw t0, 0(a3)\n\t"          // Set SDA while SCL is low.
+        SEG_WAIT_ASM
+        "xori t0, t0, 1024\n\t"
+        "sw t0, 0(a3)\n\t"          // Release SCL (rising edge).
+        SEG_WAIT_ASM
+        "xori t0, t0, 1024\n\t"
+        "sw t0, 0(a3)\n\t"          // Lower SCL, preserve SDA.
+        "slli a5, a5, 1\n\t"
+        "addi t1, t1, -1\n\t"
+        "andi t2, t1, 7\n\t"
+        "bnez t2, 3b\n\t"
+
+        "ori t0, a4, 1024\n\t"      // ACK: release SDA.
+        "sw t0, 0(a3)\n\t"
+        SEG_WAIT_ASM
+        "sw a4, 0(a3)\n\t"          // Ninth clock high.
+        SEG_WAIT_ASM
+        "sw t0, 0(a3)\n\t"          // Ninth clock low.
+        "bnez t1, 3b\n\t"
+
+        "ori t0, a4, 1536\n\t"      // STOP: both low.
+        "sw t0, 0(a3)\n\t"
+        SEG_WAIT_ASM
+        "ori t0, a4, 512\n\t"
+        "sw t0, 0(a3)\n\t"          // Release SCL.
+        SEG_WAIT_ASM
+        "sw a4, 0(a3)\n\t"          // Release SDA.
+        SEG_WAIT_ASM
+
+        "srli %[data], %[data], 8\n\t"
+        "addi %[addr], %[addr], 2\n\t"
+        "addi %[left], %[left], -1\n\t"
+        "bnez %[left], 2b\n\t"
+        : [addr] "+r"(addr), [data] "+r"(data), [left] "+r"(left)
+        :
+        : "a3", "a4", "a5", "t0", "t1", "t2", "memory"
+    );
 }
 
-static ecos_err_t seg_line_high(ecos_gpio_port_t port, uint8_t pin)
-{
-    return ecos_gpio_set_direction(port, pin, ECOS_GPIO_DIRECTION_INPUT);
+void seg_init(void) {
+    SEG_DIR &= ~SEG_PIN_MASK;   // Release both pins before enabling GPIO.
+    SEG_OUT &= ~SEG_PIN_MASK;   // Output latch permanently low.
+    SEG_FUNC &= ~SEG_PIN_MASK;  // Select GPIO function.
+
+    seg_tx(SEG_CMD_SYSTEM, 0u, 1u);
+    seg_tx(SEG_ADDR_FIRST, 0u, 4u);
+    seg_tx(SEG_CMD_SYSTEM, ((SEG_DEFAULT_BRIGHTNESS - 1u) << 4) | 1u, 1u);
 }
 
-static void seg_delay(void)
-{
-    timer_delay_us(SEG_HALF_PERIOD_US);
+void seg_set_brightness(uint32_t brightness) {
+    if (brightness > 8u) return;
+    uint32_t cmd = brightness ? ((brightness - 1u) << 4) | 1u : 0u;
+    seg_tx(SEG_CMD_SYSTEM, cmd, 1u);
 }
 
-static ecos_err_t seg_start(void)
-{
-    seg_delay();
-    SEG_TRY(seg_line_low(SEG_DAT_PORT, SEG_DAT_PIN));
-    seg_delay();
-    SEG_TRY(seg_line_low(SEG_CLK_PORT, SEG_CLK_PIN));
-    seg_delay();
-    return ECOS_OK;
+void seg_write_byte(uint32_t id, uint8_t raw) {
+    if (id >= SEG_DIGIT_COUNT) return;
+    seg_tx(SEG_ADDR_LAST - (id << 1), raw, 1u);
+    //seg_tx(SEG_ADDR_FIRST + (id << 1), raw, 1u);
 }
 
-static ecos_err_t seg_stop(void)
-{
-    SEG_TRY(seg_line_low(SEG_DAT_PORT, SEG_DAT_PIN));
-    seg_delay();
-    SEG_TRY(seg_line_high(SEG_CLK_PORT, SEG_CLK_PIN));
-    seg_delay();
-    SEG_TRY(seg_line_high(SEG_DAT_PORT, SEG_DAT_PIN));
-    seg_delay();
-    return ECOS_OK;
-}
-
-static ecos_err_t seg_write_byte(uint8_t byte)
-{
-    int ack_level;
-
-    for (uint8_t bit = 0u; bit < 8u; ++bit) {
-        SEG_TRY(seg_line_low(SEG_CLK_PORT, SEG_CLK_PIN));
-        if (byte & 0x80u)
-            SEG_TRY(seg_line_high(SEG_DAT_PORT, SEG_DAT_PIN));
-        else
-            SEG_TRY(seg_line_low(SEG_DAT_PORT, SEG_DAT_PIN));
-        seg_delay();
-        SEG_TRY(seg_line_high(SEG_CLK_PORT, SEG_CLK_PIN));
-        seg_delay();
-        byte <<= 1u;
+void seg_write_char(uint32_t id, char ch) {
+    if (id >= SEG_DIGIT_COUNT) return;
+    uint32_t digit = (uint32_t)(unsigned char)ch - '0';
+    if (digit >= 10u) {
+        digit = (uint32_t)(unsigned char)ch - 'A';
+        digit = digit < 6u ? digit + 10u : 16u;
     }
-
-    SEG_TRY(seg_line_low(SEG_CLK_PORT, SEG_CLK_PIN));
-    SEG_TRY(seg_line_high(SEG_DAT_PORT, SEG_DAT_PIN));
-    seg_delay();
-    SEG_TRY(seg_line_high(SEG_CLK_PORT, SEG_CLK_PIN));
-    seg_delay();
-    ack_level = ecos_gpio_get_level(SEG_DAT_PORT, SEG_DAT_PIN);
-    if (ack_level < 0)
-        return (ecos_err_t)ack_level;
-    SEG_TRY(seg_line_low(SEG_CLK_PORT, SEG_CLK_PIN));
-    return ack_level == (int)ECOS_GPIO_LEVEL_LOW ? ECOS_OK : ECOS_ERR_IO;
+    uint32_t raw = digit < 16u ? seg_font[digit] : 0u;
+    seg_tx(SEG_ADDR_LAST - (id << 1), raw, 1u);
+    //seg_tx(SEG_ADDR_FIRST + (id << 1), raw, 1u);
 }
 
-static ecos_err_t seg_write_command(uint8_t address, uint8_t data)
-{
-    SEG_TRY(seg_start());
-    SEG_TRY(seg_write_byte(address));
-    SEG_TRY(seg_write_byte(data));
-    return seg_stop();
+/* Decimal extraction: no division, multiplication, or libgcc calls.
+ * Every taken loop iteration has only sub/addi/bgeu (12 bytes).
+ */
+static inline __attribute__((always_inline)) uint32_t seg_dec_digit(uint32_t *value, uint32_t place) {
+    uint32_t v = *value, digit;
+    __asm__ volatile(
+        "li %[digit], 0\n\t"
+        "bltu %[v], %[place], 2f\n\t"
+        ".balign 8\n\t"
+        "1: sub %[v], %[v], %[place]\n\t"
+        "addi %[digit], %[digit], 1\n\t"
+        "bgeu %[v], %[place], 1b\n\t"
+        "2:\n\t"
+        : [v] "+&r"(v), [digit] "=&r"(digit)
+        : [place] "r"(place)
+    );
+    *value = v;
+    return digit;
 }
 
-static bool seg_valid_id(seg_id_t id)
-{
-    return id >= SEG_DIGIT_1 && id < SEG_DIGIT_COUNT;
+
+void seg_display_deci(uint16_t value) {
+    uint32_t packed = 0u;
+    if (value < 10000u) {
+        uint32_t v = value;
+        uint32_t d0 = seg_dec_digit(&v, 1000u);
+        uint32_t d1 = seg_dec_digit(&v, 100u);
+        uint32_t d2 = seg_dec_digit(&v, 10u);
+        packed = (uint32_t)seg_font[d0]
+               | ((uint32_t)seg_font[d1] << 8)
+               | ((uint32_t)seg_font[d2] << 16)
+               | ((uint32_t)seg_font[v] << 24);
+    }
+    seg_tx(SEG_ADDR_FIRST, packed, 4u);
 }
 
-static ecos_err_t seg_check_ready(seg_id_t id)
-{
-    if (!s_initialized)
-        return ECOS_ERR_NOT_INITIALIZED;
-    if (!seg_valid_id(id))
-        return ECOS_ERR_INVALID_ARGUMENT;
-    return ECOS_OK;
-}
-
-ecos_err_t seg_init(void)
-{
-    s_initialized = false;
-    SEG_TRY(ecos_gpio_configure(SEG_CLK_PORT, SEG_CLK_PIN, &s_gpio_output));
-    SEG_TRY(ecos_gpio_configure(SEG_DAT_PORT, SEG_DAT_PIN, &s_gpio_output));
-    SEG_TRY(ecos_gpio_set_level(SEG_CLK_PORT, SEG_CLK_PIN, ECOS_GPIO_LEVEL_LOW));
-    SEG_TRY(ecos_gpio_set_level(SEG_DAT_PORT, SEG_DAT_PIN, ECOS_GPIO_LEVEL_LOW));
-    SEG_TRY(seg_line_high(SEG_CLK_PORT, SEG_CLK_PIN));
-    SEG_TRY(seg_line_high(SEG_DAT_PORT, SEG_DAT_PIN));
-
-    s_initialized = true;
-    SEG_TRY(seg_clear());
-    return seg_set_brightness(SEG_DEFAULT_BRIGHTNESS);
-}
-
-ecos_err_t seg_deinit(void)
-{
-    SEG_TRY(seg_set_brightness(0u));
-    s_initialized = false;
-    return ECOS_OK;
-}
-
-ecos_err_t seg_clear(void)
-{
-    if (!s_initialized)
-        return ECOS_ERR_NOT_INITIALIZED;
-    for (uint8_t i = 0u; i < SEG_DIGIT_COUNT; ++i)
-        SEG_TRY(seg_set_raw((seg_id_t)i, 0u));
-    return ECOS_OK;
-}
-
-ecos_err_t seg_set_brightness(uint8_t level)
-{
-    uint8_t data;
-
-    if (!s_initialized)
-        return ECOS_ERR_NOT_INITIALIZED;
-    if (level > SEG_BRIGHTNESS_MAX)
-        return ECOS_ERR_INVALID_ARGUMENT;
-
-    data = level == 0u ? 0u : (uint8_t)(((level - 1u) << 4u) | SEG_MODE_8);
-    return seg_write_command(SEG_CMD_SYSTEM, data);
-}
-
-ecos_err_t seg_set_display(seg_id_t seg_id, char value)
-{
-    uint8_t digit;
-
-    if (!seg_valid_id(seg_id))
-        return ECOS_ERR_INVALID_ARGUMENT;
-    if (value >= '0' && value <= '9')
-        digit = (uint8_t)(value - '0');
-    else if (value >= 'A' && value <= 'F')
-        digit = (uint8_t)(value - 'A' + 10);
-    else
-        return ECOS_ERR_INVALID_ARGUMENT;
-
-    return seg_set_raw(seg_id, s_font[digit]);
-}
-
-ecos_err_t seg_set_raw(seg_id_t seg_id, uint8_t segments)
-{
-    SEG_TRY(seg_check_ready(seg_id));
-    return seg_write_command((uint8_t)(SEG_DIGIT_ADDR_BASE + (uint8_t)seg_id * 2u), segments);
+void seg_display_hex(uint32_t value) {
+    uint32_t packed = 0u;
+    if (value <= 0xFFFFu) {
+        packed = (uint32_t)seg_font[(value >> 12) & 15u]
+               | ((uint32_t)seg_font[(value >> 8) & 15u] << 8)
+               | ((uint32_t)seg_font[(value >> 4) & 15u] << 16)
+               | ((uint32_t)seg_font[value & 15u] << 24);
+    }
+    seg_tx(SEG_ADDR_FIRST, packed, 4u);
 }

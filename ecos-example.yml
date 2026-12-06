@@ -2,11 +2,12 @@ schema: 1
 name: ysyx-silicon-bringup
 sources:
   - main.c
-  - src/timer.c
-  - src/led.c
   - src/seg.c
   - tests/test_id.c
   - tests/test_inst_alu.c
+  - tests/test_timer.c
+  - tests/test_led.c
+  - tests/test_seg.c
 components:
   - driver-timer
   - driver-gpio
