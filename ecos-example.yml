@@ -17,6 +17,10 @@ sources:
   - apps/snake.c
   - apps/tetris.c
   - apps/mario.c
+  - apps/lissajous.c
+  - apps/sierpinski.c
+  - apps/ant.c
+  - apps/conway.c
 components:
   - driver-timer
   - driver-gpio
