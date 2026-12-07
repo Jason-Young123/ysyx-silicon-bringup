@@ -13,7 +13,10 @@ sources:
   - tests/test_key.c
   - tests/test_buzzer.c
   - tests/test_lcd.c
+  - apps/app_menu.c
   - apps/snake.c
+  - apps/tetris.c
+  - apps/mario.c
 components:
   - driver-timer
   - driver-gpio

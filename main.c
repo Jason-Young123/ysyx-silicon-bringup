@@ -162,7 +162,10 @@ int main(void) {
 
     //test_lcd_fill_screen();
 
-    snake();
+    //snake();
+    //tetris();
+
+    app_menu();
 
     //ECOS_LOGI("ok", "All tests completed");
 
