@@ -1,4 +1,4 @@
-/*#include "app.h"
+#include "app.h"
 #include "lcd.h"
 #include "seg.h"
 #include "key.h"
@@ -156,7 +156,7 @@ void ant(void) {
         if (++pattern == ANT_PATTERNS) pattern = 0u;
     }
 }
-*/
+
 
 /*#include "app.h"
 #include "lcd.h"
@@ -319,7 +319,7 @@ void ant(void) {
 
 
 
-#include "app.h"
+/*#include "app.h"
 #include "lcd.h"
 #include "key.h"
 
@@ -359,4 +359,4 @@ void ant(void) {
             case 3: x = x == 0u ? ANT_GRID - 1u : x - 1u; break;
         }
     }
-}
+}*/

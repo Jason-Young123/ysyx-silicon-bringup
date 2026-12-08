@@ -166,6 +166,7 @@ int main(void) {
     //tetris();
 
     app_menu();
+    //ant();
 
     //ECOS_LOGI("ok", "All tests completed");
 
