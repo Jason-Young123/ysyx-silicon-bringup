@@ -22,6 +22,7 @@ sources:
   - apps/ant.c
   - apps/conway.c
   - apps/music.c
+  - apps/sensor.c
 components:
   - driver-timer
   - driver-gpio

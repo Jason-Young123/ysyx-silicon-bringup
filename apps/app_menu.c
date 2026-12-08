@@ -22,6 +22,7 @@ static const MenuApp apps[] = {
     {"Langton Ant", ant},                   // 兰顿蚂蚁
     {"Game of Life", conway},               // 生命游戏
     {"Music Player", music},               // 音频播放器
+    {"Environment", sensor},                // 温湿度检测
 };
 
 #define MENU_COUNT    ((uint32_t)(sizeof(apps) / sizeof(apps[0])))

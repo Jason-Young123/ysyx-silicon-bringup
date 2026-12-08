@@ -34,5 +34,8 @@ void conway(void);
 // music.c
 void music(void);
 
+// sensor.c
+void sensor(void);
+
 
 #endif
