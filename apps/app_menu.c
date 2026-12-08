@@ -20,7 +20,8 @@ static const MenuApp apps[] = {
     {"Lissajous Fig.",   lissajous},        // 李萨如图形
     //{"Sierpinski Tri.", sierpinski},        // 谢尔宾斯基三角形  
     {"Langton Ant", ant},                   // 兰顿蚂蚁
-    {"Game of Life", conway},               // 康威生命游戏
+    {"Game of Life", conway},               // 生命游戏
+    {"Music Player", music},               // 音频播放器
 };
 
 #define MENU_COUNT    ((uint32_t)(sizeof(apps) / sizeof(apps[0])))
@@ -129,10 +130,10 @@ static bool band_draw(uint32_t y) {
     return lcd_draw_rect(y, LCD_HEIGHT - MENU_X - MENU_ROW_W, MENU_ROW_H, MENU_ROW_W, pixels);
 }
 
-static bool centered_text(uint32_t y, const char *str, uint16_t fg) {
+bool app_centered_text(uint32_t y, const char *str, uint16_t fg, uint16_t bg) {
     uint32_t len = text_len(str, MENU_ROW_W / 6u);
-    band_fill(MENU_BG);
-    band_text((MENU_ROW_W - len * 6u) >> 1, str, len, fg, MENU_BG);
+    band_fill(bg);
+    band_text((MENU_ROW_W - len * 6u) >> 1, str, len, fg, bg);
     return band_draw(y);
 }
 
@@ -167,12 +168,12 @@ static bool menu_rows(uint32_t top, uint32_t selected) {
 
 static bool menu_frame(uint32_t top, uint32_t selected) {
     return lcd_clear(MENU_BG) &&
-           centered_text(1u, "YSYX MICRO SYSTEM", MENU_ACCENT) &&
-           centered_text(11u, "RV32E 25MHz 8MB", MENU_MUTED) &&
+           app_centered_text(1u, "YSYX MICRO SYSTEM", MENU_ACCENT, MENU_BG) &&
+           app_centered_text(11u, "RV32E 25MHz 8MB", MENU_MUTED, MENU_BG) &&
            menu_fill(MENU_X, 22u, MENU_ROW_W, 1u, MENU_LINE) &&
            menu_rows(top, selected) &&
            menu_fill(MENU_X, 114u, MENU_ROW_W, 1u, MENU_LINE) &&
-           centered_text(117u, "K0 UP K1 DN BOTH OK", MENU_MUTED);
+           app_centered_text(117u, "K0 UP K1 DN BOTH OK", MENU_MUTED, MENU_BG);
 }
 
 static inline uint32_t visible_top(uint32_t top, uint32_t selected) {

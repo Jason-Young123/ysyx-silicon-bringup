@@ -1,8 +1,13 @@
 #ifndef YSYX_SILICON_BRINGUP_APP_H
 #define YSYX_SILICON_BRINGUP_APP_H
 
+#include <stdbool.h>
+#include <stdint.h>
+
+
 // app_menu.c
 void app_menu(void);
+bool app_centered_text(uint32_t y, const char *str, uint16_t fg, uint16_t bg);
 
 // snake.c
 void snake(void);
@@ -25,6 +30,9 @@ void ant(void);
 // conway.c
 void conway(void);
 
+
+// music.c
+void music(void);
 
 
 #endif

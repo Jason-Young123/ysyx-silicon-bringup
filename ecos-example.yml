@@ -21,6 +21,7 @@ sources:
   - apps/sierpinski.c
   - apps/ant.c
   - apps/conway.c
+  - apps/music.c
 components:
   - driver-timer
   - driver-gpio
