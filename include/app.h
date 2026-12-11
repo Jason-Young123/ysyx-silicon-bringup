@@ -38,4 +38,10 @@ void music(void);
 void sensor(void);
 
 
+
+// wifi.c
+void wifi_receive(void);
+
+
+
 #endif

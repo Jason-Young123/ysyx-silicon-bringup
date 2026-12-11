@@ -103,7 +103,7 @@ typedef struct {
 } MusicTrack;
 
 static const MusicTrack tracks[] = {
-    {"Canon in C", canon, 160u},
+    {"Canon in C", canon, 220u},
     {"Fur Elise", elise, 140u},
     {"Turkish March", turkish, 130u},
     {"Minuet in G", minuet, 260u}

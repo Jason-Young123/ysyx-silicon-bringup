@@ -23,11 +23,17 @@ sources:
   - apps/conway.c
   - apps/music.c
   - apps/sensor.c
+  - apps/wifi.c
 components:
   - driver-timer
   - driver-gpio
   - device-tm1650
+  - driver-uart
+  - device-esp01s-at
+  - driver-qspi
 requires:
   - console
   - led
   - tm1650
+  - hp-uart
+  - qspi
