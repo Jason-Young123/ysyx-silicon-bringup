@@ -16,6 +16,7 @@ sources:
   - apps/app_menu.c
   - apps/snake.c
   - apps/tetris.c
+  - apps/shooter.c
   - apps/mario.c
   - apps/lissajous.c
   - apps/sierpinski.c

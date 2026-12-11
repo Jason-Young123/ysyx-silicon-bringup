@@ -3,13 +3,13 @@
 #include "seg.h"
 #include "key.h"
 #include "timer.h"
+#include "ui.h"
 
 #define ANT_CELL      2u
 #define ANT_GRID      64u
 #define ANT_MASK      (ANT_GRID - 1u)
 #define ANT_WORDS     (ANT_GRID * ANT_GRID / 16u)
 #define ANT_RELEASE   (20u * TICKS_PER_MS)
-#define ANT_END_MS    800u
 
 _Static_assert(LCD_WIDTH == 128u && LCD_HEIGHT == 128u, "Requires 128x128 LCD");
 
@@ -20,12 +20,12 @@ typedef struct {
 } AntRule;
 
 static const AntRule rules[] = {
-    {0x1u, 2u, LCD_WHITE},   // P01: RL
-    {0x5u, 3u, LCD_GREEN},   // P02: RLR
-    {0xCu, 4u, LCD_YELLOW},  // P03: LLRR
-    {0x6u, 4u, LCD_ORANGE},  // P04: LRRL
-    {0x9u, 4u, LCD_MAGENTA}, // P05: RLLR
-    {0x3u, 4u, LCD_CYAN},   // P06: RRLL
+    {0x1u, 2u, UI_ACCENT},   // P01: RL
+    {0x5u, 3u, LCD_RGB565(114,235,185)},   // P02: RLR
+    {0xCu, 4u, LCD_RGB565(255,208,107)},  // P03: LLRR
+    {0x6u, 4u, LCD_RGB565(250,163,96)},  // P04: LRRL
+    {0x9u, 4u, LCD_RGB565(185,133,247)}, // P05: RLLR
+    {0x3u, 4u, LCD_RGB565(116,193,255)},   // P06: RRLL
 };
 
 #define ANT_PATTERNS ((uint32_t)(sizeof(rules) / sizeof(rules[0])))
@@ -65,38 +65,6 @@ static void ant_label(uint32_t pattern) {
     seg_write_char(SEG_DIGIT_0, (char)('1' + pattern));
 }
 
-static void ant_over(void) {
-    // DISPLAY / OVER: 5x7 column font at 2x scale.
-    static const uint8_t glyph[11][5] = {
-        {0x7F,0x41,0x41,0x22,0x1C}, {0,0x41,0x7F,0x41,0},
-        {0x46,0x49,0x49,0x49,0x31}, {0x7F,0x09,0x09,0x09,0x06},
-        {0x7F,0x40,0x40,0x40,0x40}, {0x7E,0x11,0x11,0x11,0x7E},
-        {0x07,0x08,0x70,0x08,0x07}, {0x3E,0x41,0x41,0x41,0x3E},
-        {0x1F,0x20,0x40,0x20,0x1F}, {0x7F,0x49,0x49,0x49,0x41},
-        {0x7F,0x09,0x19,0x29,0x46}
-    };
-    uint32_t pixels[70];
-
-    if (!lcd_fill_rect(40u, 12u, 48u, 104u, LCD_BLACK)) return;
-    for (uint32_t i = 0u; i < 11u; ++i) {
-        uint32_t n = i < 7u ? i : i - 7u;
-        uint32_t x = (i < 7u ? 23u : 41u) + (n << 3) + (n << 2);
-        uint32_t y = i < 7u ? 46u : 68u;
-        uint32_t *p = pixels;
-
-        for (uint32_t col = 5u; col; --col) {
-            for (uint32_t rep = 0u; rep < 2u; ++rep) {
-                uint32_t bits = glyph[i][col - 1u];
-                for (uint32_t r = 0u; r < 7u; ++r, bits >>= 1)
-                    *p++ = (bits & 1u) ? LCD_PACK(LCD_RED, LCD_RED) : 0u;
-            }
-        }
-        if (!lcd_draw_rect(y, LCD_HEIGHT - x - 10u, 14u, 10u, pixels))
-            return;
-    }
-    timer_delay_ms(ANT_END_MS);
-}
-
 void ant(void) {
     // 2 bits per cell, 16 cells per word; 1024 bytes, stack only.
     uint32_t board[ANT_WORDS];
@@ -117,12 +85,14 @@ void ant(void) {
         uint16_t color = rules[pattern].color;
 
         ant_label(pattern);
-        if (!lcd_clear(LCD_BLACK)) return;
+        if (!ui_demo_intro("LANGTON ANT", pattern + 1u, color)) return;
+        timer_delay_ms(350u);
+        if (!lcd_clear(UI_FIELD)) return;
 
         for (;;) {
             uint8_t action = ant_keys(&keys);
             if (action == 2u) {
-                ant_over();
+                (void)ui_message_card("DISPLAY OVER", "LANGTON ANT", "ANY KEY - MENU", UI_ACCENT);
                 return;
             }
             if (action == 1u) break;
@@ -138,10 +108,10 @@ void ant(void) {
             if (next == states) next = 0u;
             *cell = (word & ~(3u << shift)) | (next << shift);
 
-            // State 0 is black; all nonzero states share one visible color.
+            // State 0 uses the field background; all nonzero states share one visible color.
             // Skip LCD writes when the visible color does not change.
             if (state == 0u || next == 0u) {
-                if (!lcd_fill_rect(y << 1, LCD_HEIGHT - ((x + 1u) << 1), ANT_CELL, ANT_CELL, next ? color : LCD_BLACK)) return;
+                if (!lcd_fill_rect(y << 1, LCD_HEIGHT - ((x + 1u) << 1), ANT_CELL, ANT_CELL, next ? color : UI_FIELD)) return;
             }
 
             // Periodic boundaries: modulo 64 via a bit mask.

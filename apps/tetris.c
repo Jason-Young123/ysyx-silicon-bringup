@@ -3,17 +3,21 @@
 #include "seg.h"
 #include "led.h"
 #include "timer.h"
+#include "ui.h"
+#include "tetris_tiles.h"
 
 #define TET_W             10
 #define TET_H             20
 #define TET_FULL          0x03FFu
 #define TET_CELL          6u
-#define TET_X             10u
+#define TET_X             4u
 #define TET_Y             4u
-#define TET_NEXT_X        88u
-#define TET_NEXT_Y        8u
+#define TET_NEXT_X        87u
+#define TET_NEXT_Y        26u
 #define TET_MAX_LEVEL     15u
 #define TET_LEVEL_LINES   10u
+#define TET_SCORE_MAX     9999999u
+#define TET_LINES_MAX     9999u
 #define TET_POLL_MS       5u
 #define TET_CHORD_MS      30u
 #define TET_LONG_MS       250u
@@ -35,10 +39,9 @@ static const uint16_t shapes[7][4] = {
     {0x0071u, 0x0226u, 0x0470u, 0x0322u},
     {0x0074u, 0x0622u, 0x0170u, 0x0223u}
 };
-static const uint16_t palette[8] = {
-    LCD_BLACK, LCD_CYAN, LCD_YELLOW, LCD_PURPLE, LCD_GREEN, LCD_RED, LCD_BLUE, LCD_ORANGE
-};
-static const uint8_t bonus[5] = {0u, 1u, 3u, 5u, 8u};
+// Classic Nintendo-style line-clear points, multiplied by the displayed level
+// (displayed level 1 corresponds to classic level 0). Line-clear-only variant; soft drop changes speed only.
+static const uint16_t bonus[5] = {0u, 40u, 100u, 300u, 1200u};
 static const uint32_t gravity[TET_MAX_LEVEL] = {
     TET_TICKS(800), TET_TICKS(700), TET_TICKS(600), TET_TICKS(520), TET_TICKS(450),
     TET_TICKS(390), TET_TICKS(340), TET_TICKS(290), TET_TICKS(250), TET_TICKS(210),
@@ -71,26 +74,35 @@ static inline uint32_t px6(uint32_t n) {
     return (n << 2) + (n << 1);
 }
 
-// Same corrected LCD orientation as snake.c.
-static inline bool fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t color) {
-    return lcd_fill_rect(y, LCD_HEIGHT - x - w, h, w, color);
-}
-
 static bool frame(uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
-    return fill(x - 2u, y - 2u, w + 4u, 2u, LCD_GRAY) &&
-           fill(x - 2u, y + h, w + 4u, 2u, LCD_GRAY) &&
-           fill(x - 2u, y, 2u, h, LCD_GRAY) &&
-           fill(x + w, y, 2u, h, LCD_GRAY);
+    return ui_fill(x - 2u, y - 2u, w + 4u, 2u, UI_LINE) &&
+           ui_fill(x - 2u, y + h, w + 4u, 2u, UI_LINE) &&
+           ui_fill(x - 2u, y, 2u, h, UI_LINE) &&
+           ui_fill(x + w, y, 2u, h, UI_LINE) &&
+           ui_fill(x, y, w, h, UI_FIELD);
 }
 
-// Draw contiguous runs of equal-color cells with one LCD transaction per run.
-static bool paint_bits(uint32_t bits, uint32_t x0, uint32_t y, uint16_t color) {
+// Empty runs retain the fast uniform-color path. Colored hot runs use prepacked
+// strips: at most one LCD window for a run of an active tetromino (<=4 cells).
+static bool paint_run(uint32_t x, uint32_t y, uint32_t n, uint8_t color) {
+    if (!color) return ui_fill(x, y, px6(n), TET_CELL, UI_FIELD);
+    const uint32_t *tile = tet_tiles[color - 1u];
+    while (n) {
+        uint32_t count = n > 4u ? 4u : n, w = px6(count);
+        if (!lcd_draw_rect(y, LCD_HEIGHT - x - w, TET_CELL, w, tile)) return false;
+        n -= count;
+        x += w;
+    }
+    return true;
+}
+
+static bool paint_bits(uint32_t bits, uint32_t x0, uint32_t y, uint8_t color) {
     uint32_t x = 0u;
     while (bits) {
         if (!(bits & 1u)) { bits >>= 1; ++x; continue; }
         uint32_t start = x;
         do { bits >>= 1; ++x; } while (bits & 1u);
-        if (!fill(x0 + px6(start), y, px6(x - start), TET_CELL, color)) return false;
+        if (!paint_run(x0 + px6(start), y, x - start, color)) return false;
     }
     return true;
 }
@@ -122,18 +134,18 @@ static inline uint32_t mask_at(uint32_t shape, int x, int rel_y) {
 static bool move_piece(Piece *p, int nx, int ny, uint8_t nr) {
     uint32_t old = shapes[p->kind][p->rot], next = shapes[p->kind][nr];
     int lo = p->y < ny ? p->y : ny, hi = (p->y > ny ? p->y : ny) + 4;
-    uint16_t color = palette[p->kind + 1u];
+    uint8_t color = p->kind + 1u;
     for (int y = lo; y < hi; ++y) {
         uint32_t a = mask_at(old, p->x, y - p->y), b = mask_at(next, nx, y - ny);
         if (a == b) continue;
         uint32_t py = TET_Y + px6((uint32_t)y);
-        if (!paint_bits(a & ~b, TET_X, py, LCD_BLACK) || !paint_bits(b & ~a, TET_X, py, color)) return false;
+        if (!paint_bits(a & ~b, TET_X, py, 0u) || !paint_bits(b & ~a, TET_X, py, color)) return false;
     }
     p->x = nx; p->y = ny; p->rot = nr;
     return true;
 }
 
-static bool rotate_piece(Piece *p) {
+static __attribute__((noinline)) bool rotate_piece(Piece *p) {
     if (p->kind == 1u) return true; // O does not rotate.
     uint8_t nr = (p->rot + 1u) & 3u;
     uint32_t shape = shapes[p->kind][nr];
@@ -162,10 +174,10 @@ static uint8_t next_kind(void) {
 }
 
 static bool preview(uint8_t kind) {
-    if (!fill(TET_NEXT_X, TET_NEXT_Y, 24u, 24u, LCD_BLACK)) return false;
-    uint32_t shape = shapes[kind][0];
+    if (!ui_fill(TET_NEXT_X, TET_NEXT_Y, 24u, 24u, UI_FIELD)) return false;
+    uint32_t shape = shapes[kind][0], x0 = TET_NEXT_X + (kind > 1u ? 3u : 0u), y0 = TET_NEXT_Y + (kind == 0u ? 3u : 6u);
     for (uint32_t y = 0; shape; shape >>= 4, ++y) {
-        if (!paint_bits(shape & 15u, TET_NEXT_X, TET_NEXT_Y + px6(y), palette[kind + 1u])) return false;
+        if (!paint_bits(shape & 15u, x0, y0 + px6(y), kind + 1u)) return false;
     }
     return true;
 }
@@ -173,12 +185,12 @@ static bool preview(uint8_t kind) {
 static bool draw_spawn(const Piece *p) {
     uint32_t shape = shapes[p->kind][0];
     for (int y = p->y; shape; shape >>= 4, ++y) {
-        if (!paint_bits(shifted(shape & 15u, p->x), TET_X, TET_Y + px6((uint32_t)y), palette[p->kind + 1u])) return false;
+        if (!paint_bits(shifted(shape & 15u, p->x), TET_X, TET_Y + px6((uint32_t)y), p->kind + 1u)) return false;
     }
     return true;
 }
 
-static bool lock_piece(const Piece *p) {
+static __attribute__((noinline)) bool lock_piece(const Piece *p) {
     bool full = false;
     uint32_t shape = shapes[p->kind][p->rot];
     for (int y = p->y; shape; shape >>= 4, ++y) {
@@ -203,14 +215,14 @@ static bool replace_row(int dst, int src) {
         uint32_t start = x;
         do {
             cells[dst][x++] = color;
-        } while (x < TET_W && (src < 0 ? 0u : cells[src][x]) == color);
-        if (!fill(TET_X + px6(start), TET_Y + px6((uint32_t)dst), px6(x - start), TET_CELL, palette[color])) return false;
+        } while (x < TET_W && cells[dst][x] != color && (src < 0 ? 0u : cells[src][x]) == color);
+        if (!paint_run(TET_X + px6(start), TET_Y + px6((uint32_t)dst), x - start, color)) return false;
     }
     rows[dst] = new_mask;
     return true;
 }
 
-static bool clear_lines(uint8_t *count) {
+static __attribute__((noinline)) bool clear_lines(uint8_t *count) {
     int dst = TET_H - 1;
     *count = 0u;
     for (int src = TET_H - 1; src >= 0; --src) {
@@ -221,21 +233,55 @@ static bool clear_lines(uint8_t *count) {
     return true;
 }
 
-// SEG3/2 = level, SEG1/0 = level score; display in decimal in one transaction group.
-static void scoreboard(uint32_t level, uint32_t score) {
-    seg_display_deci((uint16_t)((level << 6) + (level << 5) + (level << 2) + score));
+static __attribute__((noinline, cold)) bool hud_frame(void) {
+    return ui_fill(70u, 2u, 56u, 124u, UI_PANEL) &&
+           ui_text(72u, 3u, 52u, "TETRIS", UI_ACCENT, UI_PANEL, true) &&
+           ui_text(72u, 15u, 52u, "NEXT", UI_MUTED, UI_PANEL, true) &&
+           frame(TET_NEXT_X, TET_NEXT_Y, 24u, 24u) &&
+           ui_fill(73u, 54u, 50u, 1u, UI_LINE) &&
+           ui_text(74u, 56u, 48u, "SCORE", UI_MUTED, UI_PANEL, false) &&
+           ui_fill(73u, 79u, 50u, 1u, UI_LINE) &&
+           ui_text(74u, 82u, 30u, "LEVEL", UI_MUTED, UI_PANEL, false) &&
+           ui_text(74u, 96u, 48u, "LINES", UI_MUTED, UI_PANEL, false);
 }
 
-// Score a clear at the old level; reset its points on promotion.
-static bool score_clear(uint8_t *level, uint8_t *score, uint8_t *lines, uint8_t cleared) {
-    uint32_t updated = (uint32_t)*score + bonus[cleared];
-    *score = (uint8_t)(updated > 99u ? 99u : updated);
+// Update only changed counters. SEG displays total score, saturated at 9999.
+static bool scoreboard(uint32_t level, uint32_t score, uint32_t lines, uint32_t *shown_score, uint32_t *shown_level, uint32_t *shown_lines) {
+    if (score != *shown_score) {
+        if (!ui_number(74u, 66u, 7u, score, UI_TEXT, UI_PANEL)) return false;
+        *shown_score = score;
+        seg_display_deci((uint16_t)(score > 9999u ? 9999u : score));
+    }
+    if (level != *shown_level) {
+        if (!ui_number(110u, 82u, 2u, level, UI_ACCENT, UI_PANEL)) return false;
+        *shown_level = level;
+    }
+    if (lines != *shown_lines) {
+        if (!ui_number(74u, 107u, 4u, lines, UI_TEXT, UI_PANEL)) return false;
+        *shown_lines = lines;
+    }
+    return true;
+}
+
+static inline void add_score(uint32_t *score, uint32_t points) {
+    uint32_t updated = *score + points;
+    *score = updated > TET_SCORE_MAX ? TET_SCORE_MAX : updated;
+}
+
+// Award at the old level, then promote every ten cleared lines. Score never resets.
+static __attribute__((noinline)) bool score_clear(uint8_t *level, uint32_t *score, uint32_t *total_lines, uint8_t *level_lines, uint8_t cleared) {
+    if (cleared == 0u || cleared > 4u) return false;
+    uint32_t base = bonus[cleared], lv = *level;
+    // Four-bit level multiplier, avoiding compiler-generated __mulsi3.
+    uint32_t points = (lv & 1u ? base : 0u) + (lv & 2u ? base << 1 : 0u) + (lv & 4u ? base << 2 : 0u) + (lv & 8u ? base << 3 : 0u);
+    add_score(score, points);
+    uint32_t sum = *total_lines + cleared;
+    *total_lines = sum > TET_LINES_MAX ? TET_LINES_MAX : sum;
     if (*level == TET_MAX_LEVEL) return false;
-    *lines += cleared;
-    if (*lines < TET_LEVEL_LINES) return false;
-    *lines -= TET_LEVEL_LINES;
+    *level_lines += cleared;
+    if (*level_lines < TET_LEVEL_LINES) return false;
+    *level_lines -= TET_LEVEL_LINES;
     ++*level;
-    *score = 0u;
     return true;
 }
 
@@ -283,40 +329,21 @@ static void blink_tick(uint8_t *edges, uint32_t *at, uint32_t now) {
     }
 }
 
-static void game_over(void) {
-    static const char text[7][54] = {
-        ".###...###..#...#.#####........###..#...#.#####.####.",
-        "#...#.#...#.##.##.#...........#...#.#...#.#.....#...#",
-        "#.....#...#.#.#.#.#...........#...#.#...#.#.....#...#",
-        "#.###.#####.#.#.#.####........#...#.#...#.####..####.",
-        "#...#.#...#.#...#.#...........#...#.#...#.#.....#.#..",
-        "#...#.#...#.#...#.#...........#...#..#.#..#.....#..#.",
-        ".###..#...#.#...#.#####........###....#...#####.#...#"
-    };
-    static uint32_t pixels[106];
-    for (uint32_t y = 0; y < 7u; ++y) {
-        for (uint32_t x = 0; x < 53u; ++x) {
-            uint32_t color = text[y][x] == '#' ? LCD_PACK(LCD_RED, LCD_RED) : 0u;
-            uint32_t offset = (52u - x) << 1;
-            pixels[offset] = pixels[offset + 1u] = color;
-        }
-        if (!lcd_draw_rect(57u + (y << 1), 11u, 2u, 106u, pixels)) return;
-    }
-}
-
 void tetris(void) {
     key_init();
     seg_init();
     if (led_init() != ECOS_OK) return;
     led_set(0u, 0u);
     if (!lcd_init()) return;
-    if (!frame(TET_X, TET_Y, 60u, 120u) || !frame(TET_NEXT_X, TET_NEXT_Y, 24u, 24u)) return;
+    if (!lcd_clear(UI_BG) || !frame(TET_X, TET_Y, 60u, 120u) || !hud_frame()) return;
     for (uint32_t y = 0; y < TET_H; ++y) {
         rows[y] = 0u;
         for (uint32_t x = 0; x < TET_W; ++x) cells[y][x] = 0u;
     }
 
-    uint8_t level = 1u, score = 0u, lines = 0u;
+    uint8_t level = 1u, level_lines = 0u;
+    uint32_t score = 0u, lines = 0u;
+    uint32_t shown_score = UINT32_MAX, shown_level = UINT32_MAX, shown_lines = UINT32_MAX;
     uint8_t blink_edges = 0u;
     uint32_t blink_at = 0u;
     bool soft = false;
@@ -325,7 +352,7 @@ void tetris(void) {
     bag_left = 0u;
     Piece p = {3, 0, next_kind(), 0u};
     uint8_t next = next_kind();
-    scoreboard(level, score);
+    if (!scoreboard(level, score, lines, &shown_score, &shown_level, &shown_lines)) return;
     if (!draw_spawn(&p) || !preview(next)) return;
     uint32_t fall_at = mtime_read() + gravity[0];
 
@@ -353,17 +380,17 @@ void tetris(void) {
                 if (lock_piece(&p)) {
                     uint8_t cleared;
                     if (!clear_lines(&cleared)) break;
-                    if (score_clear(&level, &score, &lines, cleared)) {
+                    if (score_clear(&level, &score, &lines, &level_lines, cleared)) {
                         // Nonblocking three flashes (three ON/OFF pairs).
                         if (!blink_edges) blink_at = mtime_read();
                         blink_edges += 6u;
                     }
-                    scoreboard(level, score);
+                    if (!scoreboard(level, score, lines, &shown_score, &shown_level, &shown_lines)) break;
                 }
 
                 p = (Piece){3, 0, next, 0u};
                 if (!fits(shapes[p.kind][0], p.x, p.y)) {
-                    game_over();
+                    (void)ui_end_card("GAME OVER", score);
                     // Finish a pending LED notification before returning.
                     while (blink_edges) {
                         blink_tick(&blink_edges, &blink_at, mtime_read());

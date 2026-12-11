@@ -2,9 +2,11 @@
 #include "key.h"
 #include "timer.h"
 #include "seg.h"
+#include "ui.h"
 
 // Original retro platformer, 32 independent courses; physical LCD orientation preserved.
-#define MARIO_LIVES    5u
+#define MARIO_LIVES    2u
+#define MARIO_EXIT_MS  1500u
 #define FRAME_MS       65u
 #define POLL_MS        5u
 #define TILE_SHIFT     4
@@ -40,7 +42,7 @@ _Static_assert(LCD_WIDTH == 128u && LCD_HEIGHT == 128u, "128x128 LCD required");
 _Static_assert(CAMERA_STEP == 8, "Half-tile renderer requires an 8px camera step");
 _Static_assert(MARIO_LIVES > 0 && MARIO_LIVES <= 99, "MARIO_LIVES must be in 1..99");
 
-enum Tile { T_SKY, T_CLOUD, T_HILL, T_REEDS, T_GROUND, T_STONE, T_CRATE, T_POWER, T_SPENT, T_COLUMN, T_COIN, T_GEM, T_GOAL, T_HUD, T_COINHUD, T_LIFEHUD, T_GEMHUD, T_DIGIT0, T_DIGIT1, T_DIGIT2, T_DIGIT3, T_DIGIT4, T_DIGIT5, T_DIGIT6, T_DIGIT7, T_DIGIT8, T_DIGIT9, T_ABYSS, TILE_COUNT };
+enum Tile { T_SKY, T_CLOUD, T_HILL, T_REEDS, T_GROUND, T_STONE, T_CRATE, T_POWER, T_SPENT, T_COLUMN, T_COIN, T_GEM, T_GOAL, T_ABYSS, TILE_COUNT };
 // 4-bit art indices, two words per logical row. Expanded once per course.
 static const uint32_t tile_art[TILE_COUNT][32] = {
     { // SKY
@@ -120,90 +122,6 @@ static const uint32_t tile_art[TILE_COUNT][32] = {
         0xBBBBBAA0u, 0x0AABBBBBu, 0xDDDBBAA0u, 0x0AABBDDDu, 0xCDDBBAA0u, 0x0AABBDDCu, 0xCDDBBAA0u, 0x0AABBDDCu,
         0xCDDBBAA0u, 0x0AABBDDCu, 0xCDDBBAA0u, 0x0AABBDDCu, 0xDDDBBAA0u, 0x0AABBDDDu, 0xDDDBBAA0u, 0x0AABBDDDu,
         0xDDDBBAA0u, 0x0AABBDDDu, 0xDDDBBAA0u, 0x0AABBDDDu, 0xDDDBBAA0u, 0x0AABBDDDu, 0xDDDBBAA0u, 0x0AABBDDDu
-    },
-    { // HUD
-        0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu,
-        0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu,
-        0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu,
-        0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu
-    },
-    { // COINHUD
-        0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0x8888DDDDu, 0xDDDD8888u, 0x8888DDDDu, 0xDDDD8888u,
-        0x9988DDDDu, 0xDDDD8899u, 0x9988DDDDu, 0xDDDD8899u, 0x9988DDDDu, 0xDDDD8899u, 0x9988DDDDu, 0xDDDD8899u,
-        0x9988DDDDu, 0xDDDD8899u, 0x9988DDDDu, 0xDDDD8899u, 0x9988DDDDu, 0xDDDD8899u, 0x9988DDDDu, 0xDDDD8899u,
-        0x8888DDDDu, 0xDDDD8888u, 0x8888DDDDu, 0xDDDD8888u, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu
-    },
-    { // LIFEHUD
-        0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDFFFFDDDu, 0xDDDFFFFDu, 0xDFFFFDDDu, 0xDDDFFFFDu,
-        0xFFFFFFFDu, 0xDFFFFFFFu, 0xFFFFFFFDu, 0xDFFFFFFFu, 0xFFFFFFFDu, 0xDFFFFFFFu, 0xFFFFFFFDu, 0xDFFFFFFFu,
-        0xFFFFFDDDu, 0xDDDFFFFFu, 0xFFFFFDDDu, 0xDDDFFFFFu, 0xFFFDDDDDu, 0xDDDDDFFFu, 0xFFFDDDDDu, 0xDDDDDFFFu,
-        0xFDDDDDDDu, 0xDDDDDDDFu, 0xFDDDDDDDu, 0xDDDDDDDFu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu
-    },
-    { // GEMHUD
-        0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xCCCDDDDDu, 0xDDDDDCCCu, 0xCCCDDDDDu, 0xDDDDDCCCu,
-        0xCCCCCDDDu, 0xDDDCCCCCu, 0xCCCCCDDDu, 0xDDDCCCCCu, 0xCCCCCDDDu, 0xDDDCCCCCu, 0xCCCCCDDDu, 0xDDDCCCCCu,
-        0xCCCCCDDDu, 0xDDDCCCCCu, 0xCCCCCDDDu, 0xDDDCCCCCu, 0xCCCDDDDDu, 0xDDDDDCCCu, 0xCCCDDDDDu, 0xDDDDDCCCu,
-        0xCDDDDDDDu, 0xDDDDDDDCu, 0xCDDDDDDDu, 0xDDDDDDDCu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu
-    },
-    { // DIGIT0
-        0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDEEDDDDDu, 0xDDDDDEEDu, 0xDEEDDDDDu, 0xDDDDDEEDu, 0xDEEDDDDDu, 0xDDDDDEEDu,
-        0xDEEDDDDDu, 0xDDDDDEEDu, 0xDEEDDDDDu, 0xDDDDDEEDu, 0xDEEDDDDDu, 0xDDDDDEEDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu
-    },
-    { // DIGIT1
-        0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xEDDDDDDDu, 0xDDDDDDDEu,
-        0xEDDDDDDDu, 0xDDDDDDDEu, 0xEEEDDDDDu, 0xDDDDDDDEu, 0xEEEDDDDDu, 0xDDDDDDDEu, 0xEDDDDDDDu, 0xDDDDDDDEu,
-        0xEDDDDDDDu, 0xDDDDDDDEu, 0xEDDDDDDDu, 0xDDDDDDDEu, 0xEDDDDDDDu, 0xDDDDDDDEu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu
-    },
-    { // DIGIT2
-        0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDDDDDDDDu, 0xDDDDDEEDu, 0xDDDDDDDDu, 0xDDDDDEEDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDEEDDDDDu, 0xDDDDDDDDu, 0xDEEDDDDDu, 0xDDDDDDDDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu
-    },
-    { // DIGIT3
-        0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDDDDDDDDu, 0xDDDDDEEDu, 0xDDDDDDDDu, 0xDDDDDEEDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDDDDDDDDu, 0xDDDDDEEDu, 0xDDDDDDDDu, 0xDDDDDEEDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu
-    },
-    { // DIGIT4
-        0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDEEDDDDDu, 0xDDDDDEEDu,
-        0xDEEDDDDDu, 0xDDDDDEEDu, 0xDEEDDDDDu, 0xDDDDDEEDu, 0xDEEDDDDDu, 0xDDDDDEEDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDDDDDDDDu, 0xDDDDDEEDu, 0xDDDDDDDDu, 0xDDDDDEEDu, 0xDDDDDDDDu, 0xDDDDDEEDu,
-        0xDDDDDDDDu, 0xDDDDDEEDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu
-    },
-    { // DIGIT5
-        0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDEEDDDDDu, 0xDDDDDDDDu, 0xDEEDDDDDu, 0xDDDDDDDDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDDDDDDDDu, 0xDDDDDEEDu, 0xDDDDDDDDu, 0xDDDDDEEDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu
-    },
-    { // DIGIT6
-        0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDEEDDDDDu, 0xDDDDDDDDu, 0xDEEDDDDDu, 0xDDDDDDDDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDEEDDDDDu, 0xDDDDDEEDu, 0xDEEDDDDDu, 0xDDDDDEEDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu
-    },
-    { // DIGIT7
-        0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDDDDDDDDu, 0xDDDDDEEDu, 0xDDDDDDDDu, 0xDDDDDEEDu, 0xEDDDDDDDu, 0xDDDDDDDEu,
-        0xEDDDDDDDu, 0xDDDDDDDEu, 0xEDDDDDDDu, 0xDDDDDDDEu, 0xEDDDDDDDu, 0xDDDDDDDEu, 0xEDDDDDDDu, 0xDDDDDDDEu,
-        0xEDDDDDDDu, 0xDDDDDDDEu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu
-    },
-    { // DIGIT8
-        0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDEEDDDDDu, 0xDDDDDEEDu, 0xDEEDDDDDu, 0xDDDDDEEDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDEEDDDDDu, 0xDDDDDEEDu, 0xDEEDDDDDu, 0xDDDDDEEDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu
-    },
-    { // DIGIT9
-        0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDEEDDDDDu, 0xDDDDDEEDu, 0xDEEDDDDDu, 0xDDDDDEEDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDDDDDDDDu, 0xDDDDDEEDu, 0xDDDDDDDDu, 0xDDDDDEEDu, 0xEEEDDDDDu, 0xDDDDDEEEu,
-        0xEEEDDDDDu, 0xDDDDDEEEu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu, 0xDDDDDDDDu
     },
     { // ABYSS: themed water, ice, crystal pools, or heat shimmer; non-solid.
         0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0C000C00u, 0x0C000C00u, 0xCBCCCBCCu, 0xCBCCCBCCu,
@@ -389,7 +307,9 @@ typedef struct { int16_t x, y; uint8_t kind, frame; } Sprite;
 typedef struct { int16_t x, lo, hi, y; int8_t dir, vy; uint8_t state, type, hp, phase, cooldown, stunned; } Enemy;
 typedef struct { int16_t x, y; int8_t dir, vy; uint8_t kind, rise; } Item;
 typedef struct { int16_t x, y; int8_t dir; uint8_t life; } Shot;
-static uint8_t map[MAX_COLS][GRID], view[GRID][GRID], dirty[GRID];
+static uint8_t map[MAX_COLS][GRID], dirty[GRID];
+static uint8_t hud_cache[5]; // coin digits, life digits, power indicator
+enum HudDirty { HUD_FULL = 1u, HUD_COINS = 2u, HUD_LIVES = 4u, HUD_POWER = 8u };
 static uint32_t tile_words[TILE_COUNT][128]; // Prepacked for the mounted LCD.
 static uint8_t half_class[TILE_COUNT][2]; // Pixel-equivalent half tiles share an ID.
 static uint32_t strip[1024];                // 128x16 RGB565, 4 KiB; no framebuffer.
@@ -516,11 +436,6 @@ static void init_map(void) {
     put(cols-3u,6,T_GOAL);
 }
 
-static inline void set_view(unsigned c, unsigned r, uint8_t id) {
-    if (view[r][c] == id) return;
-    view[r][c] = id; dirty[r] |= (uint8_t)(1u << c);
-}
-
 static void set_tile(unsigned c, unsigned r, uint8_t id) {
     if (map[c][r] == id) return;
     map[c][r] = id;
@@ -538,9 +453,14 @@ static void update_life_digits(void) {
 }
 
 static void sync_hud(void) {
-    set_view(0,0,T_COINHUD); set_view(1,0,T_DIGIT0 + coins_hi); set_view(2,0,T_DIGIT0 + coins_lo);
-    set_view(3,0,T_HUD); set_view(4,0,(shield || star_ticks) ? T_GEMHUD : T_HUD);
-    set_view(5,0,T_LIFEHUD); set_view(6,0,T_DIGIT0 + life_hi); set_view(7,0,T_DIGIT0 + life_lo);
+    if (hud_cache[0] != coins_hi || hud_cache[1] != coins_lo) {
+        hud_cache[0]=coins_hi; hud_cache[1]=coins_lo; dirty[0] |= HUD_COINS;
+    }
+    if (hud_cache[2] != life_hi || hud_cache[3] != life_lo) {
+        hud_cache[2]=life_hi; hud_cache[3]=life_lo; dirty[0] |= HUD_LIVES;
+    }
+    uint8_t power = (shield || star_ticks) ? 1u : 0u;
+    if (hud_cache[4] != power) { hud_cache[4]=power; dirty[0] |= HUD_POWER; }
 }
 
 static void sync_view(void) {
@@ -895,15 +815,74 @@ static inline bool overlaps_run(const Sprite *s, int x0, int xend, int y) {
     return s->kind && s->x<xend && s->x+16>x0 && s->y<y+16 && s->y+sprite_h(s)>y;
 }
 
+// Compact 8x8 HUD icons, prepacked in physical LCD order.
+#define HUD_GOLD LCD_RGB565(245,174,62)
+#define HUD_GOLD_LIGHT LCD_RGB565(255,230,145)
+static const uint32_t hud_coin[32] = {
+    LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(HUD_GOLD,HUD_GOLD), LCD_PACK(HUD_GOLD,HUD_GOLD), LCD_PACK(UI_PANEL,UI_PANEL),
+    LCD_PACK(UI_PANEL,HUD_GOLD), LCD_PACK(HUD_GOLD_LIGHT,HUD_GOLD_LIGHT), LCD_PACK(HUD_GOLD_LIGHT,HUD_GOLD_LIGHT), LCD_PACK(HUD_GOLD,UI_PANEL),
+    LCD_PACK(HUD_GOLD,HUD_GOLD_LIGHT), LCD_PACK(HUD_GOLD,HUD_GOLD), LCD_PACK(HUD_GOLD,HUD_GOLD), LCD_PACK(HUD_GOLD_LIGHT,HUD_GOLD),
+    LCD_PACK(HUD_GOLD,HUD_GOLD_LIGHT), LCD_PACK(HUD_GOLD,HUD_GOLD_LIGHT), LCD_PACK(HUD_GOLD_LIGHT,HUD_GOLD), LCD_PACK(HUD_GOLD_LIGHT,HUD_GOLD),
+    LCD_PACK(HUD_GOLD,HUD_GOLD_LIGHT), LCD_PACK(HUD_GOLD,HUD_GOLD), LCD_PACK(HUD_GOLD,HUD_GOLD), LCD_PACK(HUD_GOLD_LIGHT,HUD_GOLD),
+    LCD_PACK(HUD_GOLD,HUD_GOLD_LIGHT), LCD_PACK(HUD_GOLD_LIGHT,HUD_GOLD), LCD_PACK(HUD_GOLD,HUD_GOLD), LCD_PACK(HUD_GOLD_LIGHT,HUD_GOLD),
+    LCD_PACK(UI_PANEL,HUD_GOLD), LCD_PACK(HUD_GOLD_LIGHT,HUD_GOLD_LIGHT), LCD_PACK(HUD_GOLD_LIGHT,HUD_GOLD_LIGHT), LCD_PACK(HUD_GOLD,UI_PANEL),
+    LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(HUD_GOLD,HUD_GOLD), LCD_PACK(HUD_GOLD,HUD_GOLD), LCD_PACK(UI_PANEL,UI_PANEL),
+};
+static const uint32_t hud_heart[32] = {
+    LCD_PACK(UI_PANEL,UI_ALERT), LCD_PACK(UI_ALERT,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL),
+    LCD_PACK(UI_ALERT,UI_ALERT), LCD_PACK(UI_ALERT,UI_ALERT), LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL),
+    LCD_PACK(UI_ALERT,UI_ALERT), LCD_PACK(UI_ALERT,UI_ALERT), LCD_PACK(UI_ALERT,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL),
+    LCD_PACK(UI_PANEL,UI_ALERT), LCD_PACK(UI_ALERT,UI_ALERT), LCD_PACK(UI_ALERT,UI_ALERT), LCD_PACK(UI_PANEL,UI_PANEL),
+    LCD_PACK(UI_PANEL,UI_ALERT), LCD_PACK(UI_ALERT,UI_ALERT), LCD_PACK(UI_ALERT,UI_ALERT), LCD_PACK(UI_PANEL,UI_PANEL),
+    LCD_PACK(UI_ALERT,UI_ALERT), LCD_PACK(UI_ALERT,UI_ALERT), LCD_PACK(UI_ALERT,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL),
+    LCD_PACK(UI_ALERT,UI_ALERT), LCD_PACK(UI_ALERT,UI_ALERT), LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL),
+    LCD_PACK(UI_PANEL,UI_ALERT), LCD_PACK(UI_ALERT,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL),
+};
+static const uint32_t hud_power[32] = {
+    LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL),
+    LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL),
+    LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(UI_PANEL,UI_ACCENT), LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL),
+    LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(UI_ACCENT,UI_ACCENT), LCD_PACK(UI_ACCENT,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL),
+    LCD_PACK(UI_PANEL,UI_ACCENT), LCD_PACK(UI_ACCENT,UI_ACCENT), LCD_PACK(UI_ACCENT,UI_ACCENT), LCD_PACK(UI_PANEL,UI_PANEL),
+    LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(UI_ACCENT,UI_ACCENT), LCD_PACK(UI_ACCENT,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL),
+    LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(UI_PANEL,UI_ACCENT), LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL),
+    LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL), LCD_PACK(UI_PANEL,UI_PANEL),
+};
+
+static inline bool draw_hud_icon(unsigned x, const uint32_t *icon) {
+    return lcd_draw_rect(4u, LCD_HEIGHT - x - 8u, 8u, 8u, icon);
+}
+
+// HUD is outside the scrolling map. Only the changed counter/indicator is redrawn.
+static __attribute__((noinline)) bool draw_hud(uint32_t bits) {
+    if (bits & HUD_FULL) {
+        char label[] = "World 1-1";
+        label[6]=(char)('1'+world); label[8]=(char)('1'+stage);
+        if (!ui_fill(0u, 0u, 128u, 15u, UI_PANEL) ||
+            !ui_fill(0u, 15u, 128u, 1u, UI_LINE) ||
+            !draw_hud_icon(4u, hud_coin) || !draw_hud_icon(100u, hud_heart) ||
+            !ui_text(37u, 3u, 54u, label, UI_ACCENT, UI_PANEL, true)) return false;
+        bits |= HUD_COINS | HUD_LIVES | HUD_POWER;
+    }
+    if (bits & HUD_COINS) {
+        char value[] = {(char)('0'+coins_hi), (char)('0'+coins_lo), 0};
+        if (!ui_text(15u, 3u, 12u, value, UI_TEXT, UI_PANEL, false)) return false;
+    }
+    if (bits & HUD_LIVES) {
+        char value[] = {(char)('0'+life_hi), (char)('0'+life_lo), 0};
+        if (!ui_text(111u, 3u, 12u, value, UI_TEXT, UI_PANEL, false)) return false;
+    }
+    if (bits & HUD_POWER) {
+        if (shield || star_ticks) { if (!draw_hud_icon(28u, hud_power)) return false; }
+        else if (!ui_fill(28u, 4u, 8u, 8u, UI_PANEL)) return false;
+    }
+    return true;
+}
+
 // A 16-pixel tile is stored as 16 contiguous 8-word physical rows.
 // Arbitrary pixel scroll needs no per-pixel background composition.
 static bool draw_run(unsigned r, unsigned start, unsigned end) {
     unsigned x0=start<<TILE_SHIFT, xend=end<<TILE_SHIFT, y=r<<TILE_SHIFT;
-    if (!r) {
-        for (unsigned c=start;c<end;++c)
-            if (!lcd_draw_rect(y,128u-((c+1u)<<TILE_SHIFT),16u,16u,tile_words[view[r][c]])) return false;
-        return true;
-    }
     bool actors=false;
     for (unsigned i=0;i<visible_count;++i)
         if (overlaps_run(&sprites[visible_ids[i]],(int)x0,(int)xend,(int)y)) { actors=true; break; }
@@ -936,7 +915,11 @@ static bool render(void) {
     for (unsigned r=0;r<GRID;++r) {
         uint32_t bits=dirty[r], c=0, actor_mask=0;
         if (!bits) continue;
-        if (r) for (unsigned i=0;i<visible_count;++i) {
+        if (!r) {
+            if (!draw_hud(bits)) return false;
+            dirty[0]=0; poll_during_render(); continue;
+        }
+        for (unsigned i=0;i<visible_count;++i) {
             const Sprite *s=&sprites[visible_ids[i]];
             if (!overlaps_run(s,0,128,(int)(r<<TILE_SHIFT))) continue;
             unsigned lo=(unsigned)(s->x<0?0:s->x)>>TILE_SHIFT;
@@ -960,10 +943,9 @@ static void enter_stage(void) {
     prepare_tiles(); init_map(); power_count=0;
     player_h=PLAYER_H; px=safe_x=16; py=safe_y=GROUND-PLAYER_H; py_fp=py<<4;
     vy=cam=0; last_camera=mtime_read()-CAMERA_MIN_MS*TICKS_PER_MS; hurt=tick=walk=jump_buffer=0; grounded=true; won=lost=face_left=false;
-    for (unsigned r=0;r<GRID;++r) {
-        dirty[r]=0;
-        for (unsigned c=0;c<GRID;++c) view[r][c]=0xFFu;
-    }
+    for (unsigned r=0;r<GRID;++r) dirty[r]=0;
+    for (unsigned i=0;i<5u;++i) hud_cache[i]=0xFFu;
+    dirty[0]=HUD_FULL;
     for (unsigned i=0;i<SPRITE_COUNT;++i) sprites[i]=old_sprite[i]=(Sprite){0};
     for (unsigned i=0;i<MAX_ITEMS;++i) items[i]=(Item){0};
     for (unsigned i=0;i<MAX_SHOTS;++i) shots[i]=(Shot){0};
@@ -995,10 +977,10 @@ static void step(uint8_t keys, bool jump) {
     if (px>=(int)((cols-3u)<<TILE_SHIFT)) won=true;
 }
 
-typedef struct { uint8_t raw, stable, samples; bool jump, turn, armed, consumed; uint32_t pressed, released; } Input;
+typedef struct { uint8_t raw, stable, samples; bool jump, turn, armed, consumed, chord, exit; uint32_t pressed, released, chord_at; } Input;
 static inline void sample_keys(Input *in) {
     uint8_t k=key_read_all();
-    if (k!=in->raw) { in->raw=k; in->samples=1; return; }
+    if (k!=in->raw) { in->raw=k; in->samples=1; if (k!=3u) in->chord=false; return; }
     if (in->samples<2u && ++in->samples==2u) {
         if ((k&2u) && !(in->stable&2u)) in->jump=true;
         if ((k^in->stable)&1u) {
@@ -1013,6 +995,11 @@ static inline void sample_keys(Input *in) {
         }
         in->stable=k;
     }
+    if (k==3u && in->stable==3u) {
+        uint32_t now=mtime_read();
+        if (!in->chord) { in->chord=true; in->chord_at=now; }
+        else if (now-in->chord_at>=MARIO_EXIT_MS*TICKS_PER_MS) in->exit=true;
+    } else in->chord=false;
 }
 
 static Input *active_input;
@@ -1022,38 +1009,13 @@ static void poll_during_render(void) {
     uint32_t now=mtime_read();
     if ((uint32_t)(now-last_poll)>=POLL_MS*TICKS_PER_MS) { last_poll=now; sample_keys(active_input); }
 }
-// Compact result glyphs, drawn only once; no dependency on the launcher.
-static const uint8_t result_font[][5] = {
-    {0x3E,0x41,0x49,0x49,0x7A}, // G
-    {0x7E,0x11,0x11,0x11,0x7E}, // A
-    {0x7F,0x02,0x0C,0x02,0x7F}, // M
-    {0x7F,0x49,0x49,0x49,0x41}, // E
-    {0x00,0x00,0x00,0x00,0x00}, // space
-    {0x3E,0x41,0x41,0x41,0x3E}, // O
-    {0x1F,0x20,0x40,0x20,0x1F}, // V
-    {0x7F,0x09,0x19,0x29,0x46}, // R
-    {0x3E,0x41,0x41,0x41,0x22}, // C
-    {0x7F,0x40,0x40,0x40,0x40}, // L
-};
-
+// Shared result panel: preserve the coin and remaining-life counts.
 static void show_result(bool success) {
-    static const uint8_t fail_msg[] = {0,1,2,3,4,5,6,3,7};
-    static const uint8_t win_msg[] = {8,9,3,1,7};
-    const uint8_t *msg = success ? win_msg : fail_msg;
-    unsigned n = success ? sizeof(win_msg) : sizeof(fail_msg);
-    unsigned x = success ? 34u : 10u;
-    uint16_t color = success ? LCD_LIME : LCD_RED;
-    if (!lcd_fill_rect(52u, 8u, 24u, 112u, LCD_BLACK)) return;
-    for (unsigned i = 0; i < n; ++i, x += 12u) {
-        uint32_t *dst = strip;
-        for (int col = 5; col >= 0; --col) {
-            uint8_t bits = col == 5 ? 0u : result_font[msg[i]][col];
-            for (unsigned rep = 0; rep < 2u; ++rep)
-                for (unsigned y = 0; y < 8u; ++y)
-                    *dst++ = bits & (1u << y) ? LCD_PACK(color, color) : 0u;
-        }
-        if (!lcd_draw_rect(56u, LCD_HEIGHT - x - 12u, 16u, 12u, strip)) return;
-    }
+    char detail[] = "COINS 00 LIVES 00";
+    detail[6]=(char)('0'+coins_hi); detail[7]=(char)('0'+coins_lo);
+    detail[15]=(char)('0'+life_hi); detail[16]=(char)('0'+life_lo);
+    active_input=0;
+    (void)ui_message_card(success ? "COURSE CLEAR" : "GAME OVER", detail, "ANY KEY - MENU", success ? UI_ACCENT : UI_ALERT);
 }
 
 /******************************* Public entry *******************************/
@@ -1071,6 +1033,7 @@ void mario(void) {
     for (;;) {
         uint32_t start = mtime_read();
         sample_keys(&in);
+        if (in.exit) { show_result(false); return; }
         if (in.turn) { face_left=!face_left; in.turn=false; }
         step(in.stable,in.jump); in.jump = false;
         if (lost) {
@@ -1089,6 +1052,7 @@ void mario(void) {
         uint32_t deadline = start + FRAME_MS*TICKS_PER_MS;
         do {
             sample_keys(&in);
+            if (in.exit) { show_result(false); return; }
             if (due(mtime_read(),deadline)) break;
             timer_delay_ms(POLL_MS);
         } while (!due(mtime_read(),deadline));

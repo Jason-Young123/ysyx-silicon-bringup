@@ -3,6 +3,7 @@
 #include "seg.h"
 #include "key.h"
 #include "timer.h"
+#include "ui.h"
 
 #define LIFE_SIZE 64u
 #define LIFE_CELL 2u
@@ -16,7 +17,7 @@ typedef struct {
     bool locked, releasing;
 } LifeKey;
 
-static const uint16_t colors[LIFE_PATTERN_COUNT] = {LCD_GREEN, LCD_CYAN, LCD_YELLOW, LCD_MAGENTA, LCD_ORANGE, LCD_WHITE};
+static const uint16_t colors[LIFE_PATTERN_COUNT] = {LCD_RGB565(114,235,185), UI_ACCENT, LCD_RGB565(255,208,107), LCD_RGB565(185,133,247), LCD_RGB565(250,163,96), UI_TEXT};
 
 // KEY1 has priority; KEY0 triggers once per press, rearmed after stable release.
 static uint8_t life_keys(LifeKey *k) {
@@ -128,7 +129,7 @@ static uint8_t life_draw(LifeKey *keys, uint32_t y, uint32_t x, uint32_t old, ui
         if (action) return action;
         uint32_t run = 0u, on = now & 1u;
         do { ++run; diff >>= 1; now >>= 1; } while ((diff & 1u) && (now & 1u) == on);
-        if (!lcd_fill_rect(y << 1, LCD_HEIGHT - ((x + run) << 1), LIFE_CELL, run << 1, on ? color : LCD_BLACK)) return 3u;
+        if (!lcd_fill_rect(y << 1, LCD_HEIGHT - ((x + run) << 1), LIFE_CELL, run << 1, on ? color : UI_FIELD)) return 3u;
         x += run;
     }
     return 0u;
@@ -140,36 +141,6 @@ static void life_label(uint32_t pattern) {
     seg_write_byte(SEG_DIGIT_2, 0x73u);
     seg_write_char(SEG_DIGIT_1, '0');
     seg_write_char(SEG_DIGIT_0, (char)('1' + pattern));
-}
-
-// Shared centered text renderer, 5x7 column font at 2x scale.
-static bool life_text(const uint8_t *letters, uint32_t count, uint32_t y) {
-    static const uint8_t glyph[15][5] = {
-        {0x7F,0x41,0x41,0x22,0x1C}, {0,0x41,0x7F,0x41,0}, {0x46,0x49,0x49,0x49,0x31},
-        {0x7F,0x09,0x09,0x09,0x06}, {0x7F,0x40,0x40,0x40,0x40}, {0x7E,0x11,0x11,0x11,0x7E},
-        {0x07,0x08,0x70,0x08,0x07}, {0x3E,0x41,0x41,0x41,0x3E}, {0x1F,0x20,0x40,0x20,0x1F},
-        {0x7F,0x49,0x49,0x49,0x41}, {0x7F,0x09,0x19,0x29,0x46},
-        {0x63,0x14,0x08,0x14,0x63}, {0x01,0x01,0x7F,0x01,0x01}, {0x7F,0x04,0x08,0x10,0x7F}, {0x3E,0x41,0x41,0x41,0x22}
-    }; // D I S P L A Y O V E R X T N C
-    uint32_t pixels[70], x = 65u - ((count << 2) + (count << 1));
-    for (uint32_t i = 0; i < count; ++i, x += 12u) {
-        uint32_t *p = pixels;
-        for (uint32_t col = 5; col; --col) {
-            for (uint32_t rep = 0; rep < 2; ++rep) {
-                uint32_t bits = glyph[letters[i]][col - 1u];
-                for (uint32_t r = 0; r < 7; ++r, bits >>= 1) *p++ = bits & 1u ? LCD_PACK(LCD_RED, LCD_RED) : 0u;
-            }
-        }
-        if (!lcd_draw_rect(y, LCD_HEIGHT - x - 10u, 14u, 10u, pixels)) return false;
-    }
-    return true;
-}
-
-static void life_over(void) {
-    static const uint8_t display[] = {0,1,2,3,4,5,6}, over[] = {7,8,9,10};
-    if (!lcd_fill_rect(40u, 12u, 48u, 104u, LCD_BLACK)) return;
-    if (!life_text(display, 7u, 46u) || !life_text(over, 4u, 68u)) return;
-    timer_delay_ms(800u);
 }
 
 void conway(void) {
@@ -184,7 +155,9 @@ void conway(void) {
     for (;;) {
         life_seed(cur, pattern);
         life_label(pattern);
-        if (!lcd_clear(LCD_BLACK)) return;
+        if (!ui_demo_intro("GAME OF LIFE", pattern + 1u, colors[pattern])) return;
+        timer_delay_ms(350u);
+        if (!lcd_clear(UI_FIELD)) return;
         bool initial = true;
 
         for (;;) {
@@ -206,8 +179,7 @@ void conway(void) {
             initial = false;
 
             if (!alive) { // All cells are dead: draw once, then wait for input.
-                static const uint8_t extinct[] = {9,11,12,1,13,14,12};
-                if (!life_text(extinct, 7u, 57u)) return;
+                if (!ui_message_card("EXTINCT", "NO LIVE CELLS", "K0 NEXT  K1 EXIT", UI_ACCENT)) return;
                 while (!(action = life_keys(&keys))) timer_delay_ms(5u);
                 break;
             }
@@ -221,7 +193,7 @@ void conway(void) {
         }
 
         if (action == 3u) return; // LCD timeout
-        if (action == 2u) { life_over(); return; }
+        if (action == 2u) { (void)ui_message_card("DISPLAY OVER", "GAME OF LIFE", "ANY KEY - MENU", UI_ACCENT); return; }
         if (++pattern == LIFE_PATTERN_COUNT) pattern = 0u;
     }
 }

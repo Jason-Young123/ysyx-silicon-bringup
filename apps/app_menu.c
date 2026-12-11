@@ -3,6 +3,8 @@
 #include "timer.h"
 #include "app.h"
 #include "seg.h"
+#include "ui.h"
+#include "menu_icons.h"
 
 /******************************* Application registry *******************************/
 
@@ -12,40 +14,32 @@ typedef struct {
 } MenuApp;
 
 // Add entries here and their sources to ecos-example.yml.
-// Names: A-Z, a-z, 0-9, space, '-' (max 15 chars displayed).
+// Names: A-Z, a-z, 0-9, space, '-' (max 9 chars displayed). Match menu_icons.h order.
 static const MenuApp apps[] = {
-    {"Snake",       snake},                 // 贪食蛇
-    {"Tetris",      tetris},                // 俄罗斯方块
-    {"Mario",       mario},                 // 高仿超级玛丽
-    {"Lissajous Fig.",   lissajous},        // 李萨如图形
-    //{"Sierpinski Tri.", sierpinski},        // 谢尔宾斯基三角形  
-    {"Langton Ant", ant},                   // 兰顿蚂蚁
-    {"Game of Life", conway},               // 生命游戏
-    {"Music Player", music},               // 音频播放器
-    {"Environment", sensor},                // 温湿度检测
+    {"Snake",    snake},
+    {"Tetris",   tetris},
+    {"Shooter",  space_shooter},
+    {"Mario",    mario},
+    {"Lissajous", lissajous},
+    {"Ant",      ant},
+    {"Life",     conway},
+    {"Music",    music},
+    {"Weather",  sensor},
 };
 
 #define MENU_COUNT    ((uint32_t)(sizeof(apps) / sizeof(apps[0])))
-#define MENU_VISIBLE  8u
-#define MENU_X        4u
-#define MENU_Y        24u
-#define MENU_ROW_STEP 11u
-#define MENU_ROW_H    10u
-#define MENU_ROW_W    120u
+#define MENU_VISIBLE  4u
+#define MENU_PAGES    ((MENU_COUNT + 3u) >> 2)
 #define MENU_POLL_MS  5u
 #define MENU_DEBOUNCE 3u
-#define MENU_NAME_MAX 15u
+#define MENU_CARD_W   58u
+#define MENU_CARD_H   40u
+#define TEXT_W        120u
+#define TEXT_H        10u
 
-#define MENU_BG       LCD_RGB565(20, 29, 43)
-#define MENU_HIGHLIGHT LCD_RGB565(49, 76, 123)
-#define MENU_FG       LCD_RGB565(232, 239, 249)
-#define MENU_MUTED    LCD_RGB565(157, 174, 195)
-#define MENU_ACCENT   LCD_RGB565(166, 201, 250)
-#define MENU_LINE     LCD_RGB565(57, 71, 91)
-
-_Static_assert(MENU_COUNT > 0u && MENU_COUNT <= 99u, "1..99 applications");
+_Static_assert(MENU_COUNT == MENU_ICON_COUNT, "One icon per registered application");
+_Static_assert(MENU_PAGES <= 9u, "Page indicator is one digit");
 _Static_assert(LCD_WIDTH == 128u && LCD_HEIGHT == 128u, "Requires 128x128 LCD");
-_Static_assert(MENU_Y + (MENU_VISIBLE - 1u) * MENU_ROW_STEP + MENU_ROW_H <= 113u, "Menu rows overflow");
 
 /******************************* LCD rendering *******************************/
 // 5x7 column font, bit0 = top pixel. Sixth column is spacing.
@@ -86,101 +80,137 @@ static const uint8_t lower[26][5] = {
 };
 static const uint8_t arrow[5] = {0x08,0x08,0x2A,0x1C,0x08};
 
-// Single 120x10 RGB565 band, 2400 bytes (no full framebuffer).
-static uint32_t pixels[MENU_ROW_W * MENU_ROW_H / 2u];
-
-// Same mounted LCD orientation as snake/tetris.
-static inline bool menu_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t color) {
-    return lcd_fill_rect(y, LCD_HEIGHT - x - w, h, w, color);
-}
+// Shared by text and icon transfers; one owner, synchronous LCD writes.
+static uint32_t pixels[TEXT_W * TEXT_H / 2u];
 
 static inline uint8_t glyph_col(char c, uint32_t col) {
-    if (col >= 5u) return 0u;
     if (c >= 'A' && c <= 'Z') return font[(unsigned)(c - 'A')][col];
     if (c >= 'a' && c <= 'z') return lower[(unsigned)(c - 'a')][col];
     if (c >= '0' && c <= '9') return font[26u + (unsigned)(c - '0')][col];
     if (c == '>') return arrow[col];
     if (c == '.') return col == 2u ? 0x60u : 0u;
+    if (c == '/') return (uint8_t)(0x40u >> col);
     return c == '-' ? 0x08u : 0u;
 }
 
-static uint32_t text_len(const char *str, uint32_t limit) {
-    uint32_t n = 0u;
-    while (n < limit && str[n]) ++n;
-    return n;
-}
-
-// Compose each band in physical LCD row-major order; one transfer per band.
-static void band_fill(uint16_t bg) {
+bool ui_text(uint32_t x, uint32_t y, uint32_t w, const char *str, uint16_t fg, uint16_t bg, bool centered) {
+    if (!w || w > TEXT_W || x + w > LCD_WIDTH || y + TEXT_H > LCD_HEIGHT) return false;
+    uint32_t len = 0u, used = 0u;
+    while (used + 6u <= w && str[len]) { ++len; used += 6u; }
     uint32_t packed = LCD_PACK(bg, bg);
-    for (uint32_t i = 0; i < sizeof(pixels) / sizeof(pixels[0]); ++i) pixels[i] = packed;
-}
-
-static void band_text(uint32_t x, const char *str, uint32_t len, uint16_t fg, uint16_t bg) {
-    for (uint32_t i = 0; i < len; ++i, x += 6u) {
-        if (x + 5u > MENU_ROW_W) break;
+    for (uint32_t i = 0; i < (w << 2) + w; ++i) pixels[i] = packed;
+    uint32_t left = centered ? (w - used) >> 1 : 0u;
+    uint32_t *dst = pixels + ((w - 1u - left) << 2) + (w - 1u - left);
+    for (uint32_t i = 0; i < len; ++i) {
         for (uint32_t col = 0; col < 5u; ++col) {
-            uint32_t bits = (uint32_t)glyph_col(str[i], col) << 1; // 1px top margin.
-            uint32_t *dst = pixels + (MENU_ROW_W - 1u - x - col) * (MENU_ROW_H / 2u);
-            for (uint32_t bit = 0; bit < MENU_ROW_H; bit += 2u) *dst++ = LCD_PACK((bits & (1u << bit)) ? fg : bg, (bits & (2u << bit)) ? fg : bg);
+            uint32_t bits = (uint32_t)glyph_col(str[i], col) << 1;
+            for (uint32_t bit = 0; bit < TEXT_H; bit += 2u) dst[bit >> 1] = LCD_PACK((bits & (1u << bit)) ? fg : bg, (bits & (2u << bit)) ? fg : bg);
+            dst -= 5;
         }
+        // The last character need not advance past the start of the buffer.
+        if (i + 1u < len) dst -= 5;
     }
-}
-
-static bool band_draw(uint32_t y) {
-    return lcd_draw_rect(y, LCD_HEIGHT - MENU_X - MENU_ROW_W, MENU_ROW_H, MENU_ROW_W, pixels);
+    return lcd_draw_rect(y, LCD_HEIGHT - x - w, TEXT_H, w, pixels);
 }
 
 bool app_centered_text(uint32_t y, const char *str, uint16_t fg, uint16_t bg) {
-    uint32_t len = text_len(str, MENU_ROW_W / 6u);
-    band_fill(bg);
-    band_text((MENU_ROW_W - len * 6u) >> 1, str, len, fg, bg);
-    return band_draw(y);
+    return ui_text(4u, y, TEXT_W, str, fg, bg, true);
 }
 
-static bool menu_row(uint32_t slot, uint32_t index, uint32_t selected) {
-    uint32_t y = MENU_Y + slot * MENU_ROW_STEP;
-    if (index >= MENU_COUNT) return menu_fill(MENU_X, y, MENU_ROW_W, MENU_ROW_H, MENU_BG);
-    bool active = index == selected;
-    uint16_t bg = active ? MENU_HIGHLIGHT : MENU_BG;
-    uint32_t num = index + 1u, tens = 0u;
-    while (num >= 10u) { num -= 10u; ++tens; }
-    char tag[3] = {(char)('0' + tens), (char)('0' + num), '.'};
-    const char *name = apps[index].name;
-    band_fill(bg);
-    if (active) band_text(2u, ">", 1u, MENU_ACCENT, bg);
-    band_text(10u, tag, 3u, active ? MENU_FG : MENU_MUTED, bg);
-    band_text(29u, name, text_len(name, MENU_NAME_MAX), MENU_FG, bg);
-    if (active) { // Cut four 1px corners for a softer highlight.
-        pixels[0] = (pixels[0] & 0xFFFFu) | ((uint32_t)MENU_BG << 16);
-        pixels[MENU_ROW_H / 2u - 1u] = (pixels[MENU_ROW_H / 2u - 1u] & 0xFFFF0000u) | MENU_BG;
-        pixels[(MENU_ROW_W - 1u) * (MENU_ROW_H / 2u)] = (pixels[(MENU_ROW_W - 1u) * (MENU_ROW_H / 2u)] & 0xFFFFu) | ((uint32_t)MENU_BG << 16);
-        pixels[MENU_ROW_W * MENU_ROW_H / 2u - 1u] = (pixels[MENU_ROW_W * MENU_ROW_H / 2u - 1u] & 0xFFFF0000u) | MENU_BG;
+// Fixed-width zero-padded numbers; at most 9 subtractions per digit.
+bool ui_number(uint32_t x, uint32_t y, uint32_t digits, uint32_t value, uint16_t fg, uint16_t bg) {
+    static const uint32_t powers[] = {1u, 10u, 100u, 1000u, 10000u, 100000u, 1000000u, 10000000u};
+    if (!digits || digits > 7u) return false;
+    if (value >= powers[digits]) value = powers[digits] - 1u;
+    char str[8];
+    for (uint32_t i = 0; i < digits; ++i) {
+        uint32_t base = powers[digits - i - 1u];
+        char d = '0';
+        while (value >= base) { value -= base; ++d; }
+        str[i] = d;
     }
-    return band_draw(y);
+    str[digits] = '\0';
+    return ui_text(x, y, (digits << 2) + (digits << 1), str, fg, bg, false);
 }
 
-static bool menu_rows(uint32_t top, uint32_t selected) {
-    for (uint32_t slot = 0; slot < MENU_VISIBLE && top + slot < MENU_COUNT; ++slot) {
-        if (!menu_row(slot, top + slot, selected)) return false;
+bool ui_end_card(const char *title, uint32_t score) {
+    uint16_t accent = title[0] == 'B' ? UI_ACCENT : UI_ALERT;
+    return ui_fill(4u, 38u, 120u, 52u, UI_PANEL) &&
+           ui_fill(4u, 38u, 120u, 2u, accent) &&
+           ui_fill(4u, 89u, 120u, 1u, UI_LINE) &&
+           ui_text(10u, 43u, 108u, title, accent, UI_PANEL, true) &&
+           ui_text(10u, 55u, 108u, "FINAL SCORE", UI_MUTED, UI_PANEL, true) &&
+           ui_number(43u, 65u, 7u, score, UI_TEXT, UI_PANEL) &&
+           ui_text(10u, 77u, 108u, "ANY KEY - MENU", UI_MUTED, UI_PANEL, true);
+}
+
+// Low-frequency overlays; the launcher owns the fresh-key wait after app return.
+bool ui_message_card(const char *title, const char *detail, const char *hint, uint16_t accent) {
+    return ui_fill(4u, 42u, 120u, 44u, UI_PANEL) &&
+           ui_fill(4u, 42u, 120u, 2u, accent) &&
+           ui_fill(4u, 85u, 120u, 1u, UI_LINE) &&
+           ui_text(10u, 47u, 108u, title, accent, UI_PANEL, true) &&
+           ui_text(10u, 59u, 108u, detail, UI_TEXT, UI_PANEL, true) &&
+           ui_text(10u, 71u, 108u, hint, UI_MUTED, UI_PANEL, true);
+}
+
+bool ui_demo_intro(const char *title, uint32_t pattern, uint16_t accent) {
+    char label[] = "PATTERN 01";
+    label[8] = pattern == 10u ? '1' : '0';
+    label[9] = pattern == 10u ? '0' : (char)('0' + pattern);
+    return ui_message_card(title, label, "K0 NEXT  K1 EXIT", accent);
+}
+
+static inline uint32_t card_x(uint32_t slot) { return (slot & 1u) ? 66u : 4u; }
+static inline uint32_t card_y(uint32_t slot) { return (slot & 2u) ? 67u : 24u; }
+
+// 24x24, 2-bit indexed image stored in physical LCD order, four pixels/byte.
+static bool menu_icon(uint32_t x, uint32_t y, uint32_t index) {
+    const uint8_t *src = menu_icons[index].pixels;
+    const uint16_t *pal = menu_icons[index].palette;
+    for (uint32_t i = 0; i < 144u; ++i) {
+        uint32_t v = src[i];
+        pixels[i << 1] = LCD_PACK(pal[v >> 6], pal[(v >> 4) & 3u]);
+        pixels[(i << 1) + 1u] = LCD_PACK(pal[(v >> 2) & 3u], pal[v & 3u]);
+    }
+    return lcd_draw_rect(y, LCD_HEIGHT - x - 24u, 24u, 24u, pixels);
+}
+
+// Focus changes repaint the 2px border and label only; never redraw the icon.
+static bool menu_focus(uint32_t slot, uint32_t index, bool active) {
+    uint32_t x = card_x(slot), y = card_y(slot);
+    uint16_t c = active ? UI_ACCENT : UI_LINE;
+    return ui_fill(x + 2u, y, MENU_CARD_W - 4u, 2u, c) &&
+           ui_fill(x + 2u, y + MENU_CARD_H - 2u, MENU_CARD_W - 4u, 2u, c) &&
+           ui_fill(x, y + 2u, 2u, MENU_CARD_H - 4u, c) &&
+           ui_fill(x + MENU_CARD_W - 2u, y + 2u, 2u, MENU_CARD_H - 4u, c) &&
+           ui_text(x + 2u, y + 28u, MENU_CARD_W - 4u, apps[index].name, active ? UI_ACCENT : UI_TEXT, UI_PANEL, true);
+}
+
+static bool menu_page(uint32_t top, uint32_t selected, uint32_t previous_top) {
+    char page[] = "PAGE 1/1";
+    page[5] = (char)('1' + (top >> 2));
+    page[7] = (char)('0' + MENU_PAGES);
+    if (!app_centered_text(12u, page, UI_MUTED, UI_BG)) return false;
+    for (uint32_t slot = 0; slot < MENU_VISIBLE; ++slot) {
+        uint32_t x = card_x(slot), y = card_y(slot), index = top + slot;
+        bool had_card = previous_top < MENU_COUNT && slot < MENU_COUNT - previous_top;
+        if (index >= MENU_COUNT) {
+            if (had_card && !ui_fill(x, y, MENU_CARD_W, MENU_CARD_H, UI_BG)) return false;
+            continue;
+        }
+        if ((!had_card && !ui_fill(x + 2u, y + 2u, MENU_CARD_W - 4u, MENU_CARD_H - 4u, UI_PANEL)) ||
+            !menu_icon(x + 17u, y + 3u, index) || !menu_focus(slot, index, index == selected)) return false;
     }
     return true;
 }
 
 static bool menu_frame(uint32_t top, uint32_t selected) {
-    return lcd_clear(MENU_BG) &&
-           app_centered_text(1u, "YSYX MICRO SYSTEM", MENU_ACCENT, MENU_BG) &&
-           app_centered_text(11u, "RV32E 25MHz 8MB", MENU_MUTED, MENU_BG) &&
-           menu_fill(MENU_X, 22u, MENU_ROW_W, 1u, MENU_LINE) &&
-           menu_rows(top, selected) &&
-           menu_fill(MENU_X, 114u, MENU_ROW_W, 1u, MENU_LINE) &&
-           app_centered_text(117u, "K0 UP K1 DN BOTH OK", MENU_MUTED, MENU_BG);
-}
-
-static inline uint32_t visible_top(uint32_t top, uint32_t selected) {
-    if (selected < top) return selected;
-    if (selected >= top + MENU_VISIBLE) return selected - MENU_VISIBLE + 1u;
-    return top;
+    return lcd_clear(UI_BG) &&
+           app_centered_text(1u, "YSYX / APPS", UI_TEXT, UI_BG) &&
+           menu_page(top, selected, UINT32_MAX) &&
+           app_centered_text(108u, "K0 PREV  K1 NEXT", UI_MUTED, UI_BG) &&
+           app_centered_text(118u, "BOTH OPEN", UI_ACCENT, UI_BG);
 }
 
 /******************************* Key gestures *******************************/
@@ -229,11 +259,11 @@ void app_menu(void) {
             else selected = selected + 1u == MENU_COUNT ? 0u : selected + 1u;
             if (selected == old) continue;
 
-            top = visible_top(top, selected);
+            top = selected & ~3u;
             if (top != old_top) {
-                if (!menu_rows(top, selected)) return;
+                if (!menu_page(top, selected, old_top)) return;
             } else {
-                if (!menu_row(old - top, old, selected) || !menu_row(selected - top, selected, selected)) return;
+                if (!menu_focus(old - top, old, false) || !menu_focus(selected - top, selected, true)) return;
             }
         }
 

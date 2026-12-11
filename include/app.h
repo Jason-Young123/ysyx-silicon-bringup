@@ -15,6 +15,9 @@ void snake(void);
 // tetris.c
 void tetris(void);
 
+// shooter.c
+void space_shooter(void);
+
 // mario.c
 void mario(void);
 

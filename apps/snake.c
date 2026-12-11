@@ -2,11 +2,17 @@
 #include "key.h"
 #include "seg.h"
 #include "timer.h"
+#include "ui.h"
 
-#define SNAKE_CELL_SIZE     6u
+#define SNAKE_CELL_SIZE     5u
+#define SNAKE_TILE_SIZE     4u
 #define SNAKE_GRID_SIZE     21u
 #define SNAKE_BOARD_SIZE    (SNAKE_GRID_SIZE * SNAKE_CELL_SIZE)
-#define SNAKE_MARGIN        1u
+#define SNAKE_X             11u
+#define SNAKE_Y             21u
+#define SNAKE_BODY_COLOR    LCD_RGB565(54, 193, 131)
+#define SNAKE_HEAD_COLOR    LCD_RGB565(129, 248, 175)
+#define SNAKE_FOOD_COLOR    LCD_RGB565(255, 159, 93)
 #define SNAKE_STRIDE_SHIFT  5u
 #define SNAKE_STRIDE        (1u << SNAKE_STRIDE_SHIFT)
 #define SNAKE_GRID_MASK     (SNAKE_STRIDE - 1u)
@@ -35,17 +41,37 @@ static uint16_t body[SNAKE_BODY_SIZE];
 static uint8_t occupied[SNAKE_CELLS];
 static const int8_t direction[4] = {1, (int8_t)SNAKE_STRIDE, -1, -(int8_t)SNAKE_STRIDE}; // R, D, L, U
 
-// Board mounting requires this rotation (opposite to the previous version).
-static inline bool snake_fill_rect(uint32_t x, uint32_t y, uint32_t width, uint32_t height, uint16_t color) {
-    return lcd_fill_rect(y, LCD_HEIGHT - x - width, height, width, color);
-}
-
-static inline uint32_t snake_cell_pixel(uint32_t v) {
-    return SNAKE_MARGIN + (v << 2) + (v << 1);
-}
+// Same 19x19 playable grid; use 5px cells to leave room for the HUD.
+// Each tile occupies 4x4, leaving a permanent one-pixel gutter.
+static inline uint32_t snake_cell_pixel(uint32_t v) { return (v << 2) + v; }
 
 static inline bool snake_draw_cell(uint16_t cell, uint16_t color) {
-    return snake_fill_rect(snake_cell_pixel(cell & SNAKE_GRID_MASK), snake_cell_pixel(cell >> SNAKE_STRIDE_SHIFT), SNAKE_CELL_SIZE, SNAKE_CELL_SIZE, color);
+    return ui_fill(SNAKE_X + snake_cell_pixel(cell & SNAKE_GRID_MASK), SNAKE_Y + snake_cell_pixel(cell >> SNAKE_STRIDE_SHIFT), SNAKE_TILE_SIZE, SNAKE_TILE_SIZE, color);
+}
+
+// Prepacked 4x4 head sprites in physical order; two eyes point in the direction of travel.
+#define H SNAKE_HEAD_COLOR
+#define E UI_BG
+#define P(a,b) LCD_PACK(a,b)
+static const uint32_t head_tiles[4][8] = {
+    {P(H,E), P(E,H), P(H,H), P(H,H), P(H,H), P(H,H), P(H,H), P(H,H)}, // R
+    {P(H,H), P(H,H), P(H,H), P(H,E), P(H,H), P(H,E), P(H,H), P(H,H)}, // D
+    {P(H,H), P(H,H), P(H,H), P(H,H), P(H,H), P(H,H), P(H,E), P(E,H)}, // L
+    {P(H,H), P(H,H), P(E,H), P(H,H), P(E,H), P(H,H), P(H,H), P(H,H)}  // U
+};
+#undef H
+#undef E
+static const uint32_t food_tile[8] = {
+    P(UI_FIELD,SNAKE_FOOD_COLOR), P(SNAKE_FOOD_COLOR,UI_FIELD),
+    P(SNAKE_FOOD_COLOR,UI_TEXT), P(SNAKE_FOOD_COLOR,SNAKE_FOOD_COLOR),
+    P(SNAKE_FOOD_COLOR,SNAKE_FOOD_COLOR), P(SNAKE_FOOD_COLOR,SNAKE_FOOD_COLOR),
+    P(UI_FIELD,SNAKE_FOOD_COLOR), P(SNAKE_FOOD_COLOR,UI_FIELD)
+};
+#undef P
+
+static inline bool snake_draw_tile(uint16_t cell, const uint32_t *tile) {
+    uint32_t x = SNAKE_X + snake_cell_pixel(cell & SNAKE_GRID_MASK), y = SNAKE_Y + snake_cell_pixel(cell >> SNAKE_STRIDE_SHIFT);
+    return lcd_draw_rect(y, LCD_HEIGHT - x - SNAKE_TILE_SIZE, SNAKE_TILE_SIZE, SNAKE_TILE_SIZE, tile);
 }
 
 // Try random cells first; bounded scan guarantees termination near a full board.
@@ -62,29 +88,27 @@ static bool snake_spawn_food(uint32_t *rng, uint16_t *food) {
 
 found:
     *food = cell;
-    return snake_draw_cell(cell, LCD_ORANGE);
+    return snake_draw_tile(cell, food_tile);
 }
 
-// Original 5x7 bitmap font, scaled 2x; only rendered once, on game over.
-static void snake_game_over(void) {
-    static const char text[7][54] = {
-        ".###...###..#...#.#####........###..#...#.#####.####.",
-        "#...#.#...#.##.##.#...........#...#.#...#.#.....#...#",
-        "#.....#...#.#.#.#.#...........#...#.#...#.#.....#...#",
-        "#.###.#####.#.#.#.####........#...#.#...#.####..####.",
-        "#...#.#...#.#...#.#...........#...#.#...#.#.....#.#..",
-        "#...#.#...#.#...#.#...........#...#..#.#..#.....#..#.",
-        ".###..#...#.#...#.#####........###....#...#####.#...#",
-    };
-    static uint32_t pixels[106]; // Rotated strip: 106 rows, 2 pixels per row.
-    for (uint32_t y = 0; y < 7u; ++y) {
-        for (uint32_t x = 0; x < 53u; ++x) {
-            uint32_t color = text[y][x] == '#' ? LCD_PACK(LCD_RED, LCD_RED) : LCD_PACK(LCD_BLACK, LCD_BLACK);
-            uint32_t offset = (52u - x) << 1;
-            pixels[offset] = pixels[offset + 1u] = color;
-        }
-        if (!lcd_draw_rect(57u + (y << 1), 11u, 2u, 106u, pixels)) return;
-    }
+static bool snake_hud(void) {
+    return ui_fill(0u, 0u, 128u, 20u, UI_PANEL) &&
+           ui_text(4u, 0u, 36u, "SNAKE", UI_ACCENT, UI_PANEL, false) &&
+           ui_text(43u, 0u, 18u, "PTS", UI_MUTED, UI_PANEL, false) &&
+           ui_text(89u, 0u, 12u, "LV", UI_MUTED, UI_PANEL, false) &&
+           ui_text(4u, 10u, 120u, "K0 LEFT  K1 RIGHT", UI_MUTED, UI_PANEL, true);
+}
+
+// Cold initialization outside the movement loop.
+static __attribute__((noinline, cold)) bool snake_frame(void) {
+    return lcd_clear(UI_BG) && snake_hud() &&
+           ui_number(64u, 0u, 3u, 0u, UI_TEXT, UI_PANEL) &&
+           ui_number(108u, 0u, 2u, 1u, UI_ACCENT, UI_PANEL) &&
+           ui_fill(SNAKE_X + 4u, SNAKE_Y + 4u, SNAKE_BOARD_SIZE - 8u, 1u, UI_LINE) &&
+           ui_fill(SNAKE_X + 4u, SNAKE_Y + SNAKE_BOARD_SIZE - 5u, SNAKE_BOARD_SIZE - 8u, 1u, UI_LINE) &&
+           ui_fill(SNAKE_X + 4u, SNAKE_Y + 5u, 1u, SNAKE_BOARD_SIZE - 10u, UI_LINE) &&
+           ui_fill(SNAKE_X + SNAKE_BOARD_SIZE - 5u, SNAKE_Y + 5u, 1u, SNAKE_BOARD_SIZE - 10u, UI_LINE) &&
+           ui_fill(SNAKE_X + SNAKE_CELL_SIZE, SNAKE_Y + SNAKE_CELL_SIZE, SNAKE_BOARD_SIZE - 2u * SNAKE_CELL_SIZE, SNAKE_BOARD_SIZE - 2u * SNAKE_CELL_SIZE, UI_FIELD);
 }
 
 void snake(void) {
@@ -93,13 +117,7 @@ void snake(void) {
     seg_display_deci(0u);
     if (!lcd_init()) return; // lcd_init already clears to black.
 
-    // Center the 126x126 board, leaving a 1 px black margin on each side.
-    const uint32_t lo = SNAKE_MARGIN, hi = SNAKE_MARGIN + SNAKE_BOARD_SIZE - SNAKE_CELL_SIZE;
-    const uint32_t inner = SNAKE_BOARD_SIZE - 2u * SNAKE_CELL_SIZE;
-    if (!snake_fill_rect(lo, lo, SNAKE_BOARD_SIZE, SNAKE_CELL_SIZE, LCD_BLUE) ||
-        !snake_fill_rect(lo, hi, SNAKE_BOARD_SIZE, SNAKE_CELL_SIZE, LCD_BLUE) ||
-        !snake_fill_rect(lo, lo + SNAKE_CELL_SIZE, SNAKE_CELL_SIZE, inner, LCD_BLUE) ||
-        !snake_fill_rect(hi, lo + SNAKE_CELL_SIZE, SNAKE_CELL_SIZE, inner, LCD_BLUE)) return;
+    if (!snake_frame()) return;
 
     for (uint32_t i = 0; i < SNAKE_CELLS; ++i) {
         uint32_t x = i & SNAKE_GRID_MASK, y = i >> SNAKE_STRIDE_SHIFT;
@@ -116,7 +134,8 @@ void snake(void) {
         body[i] = (uint16_t)((start_y << SNAKE_STRIDE_SHIFT) | (start_x + i));
         occupied[body[i]] = 1u;
     }
-    if (!snake_fill_rect(snake_cell_pixel(start_x), snake_cell_pixel(start_y), 4u * SNAKE_CELL_SIZE, SNAKE_CELL_SIZE, LCD_GREEN)) return;
+    for (uint32_t i = 0; i < 3u; ++i) if (!snake_draw_cell(body[i], SNAKE_BODY_COLOR)) return;
+    if (!snake_draw_tile(body[head], head_tiles[dir])) return;
 
     uint32_t rng = timer_rand_init(mtime_read());
     if (!snake_spawn_food(&rng, &food)) return;
@@ -156,18 +175,21 @@ void snake(void) {
             uint16_t old = body[tail];
             tail = (uint16_t)((tail + 1u) & SNAKE_BODY_MASK);
             occupied[old] = 0u;
-            if (!snake_draw_cell(old, LCD_BLACK)) return;
+            if (!snake_draw_cell(old, UI_FIELD)) return;
         }
+        if (!snake_draw_cell(body[head], SNAKE_BODY_COLOR)) return;
         head = (uint16_t)((head + 1u) & SNAKE_BODY_MASK);
         body[head] = next;
         occupied[next] = 1u;
-        if (!snake_draw_cell(next, LCD_GREEN)) return;
+        if (!snake_draw_tile(next, head_tiles[dir])) return;
 
         if (ate) {
             seg_display_deci(++score);
+            if (!ui_number(64u, 0u, 3u, score, UI_TEXT, UI_PANEL)) return;
             if (speed_level < SNAKE_SPEED_LEVELS && --food_to_speedup == 0u) {
                 step_ticks = step_table[++speed_level];
                 food_to_speedup = SNAKE_SPEED_FOOD;
+                if (!ui_number(108u, 0u, 2u, speed_level + 1u, UI_ACCENT, UI_PANEL)) return;
             }
             if (++length == SNAKE_MAX_LENGTH) break; // Board full: stop successfully.
             if (!snake_spawn_food(&rng, &food)) return;
@@ -175,5 +197,5 @@ void snake(void) {
         deadline = step_start + step_ticks;
     }
 
-    snake_game_over();
+    (void)ui_end_card(length == SNAKE_MAX_LENGTH ? "BOARD CLEAR" : "GAME OVER", score);
 }

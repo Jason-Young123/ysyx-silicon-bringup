@@ -3,6 +3,7 @@
 #include "seg.h"
 #include "key.h"
 #include "timer.h"
+#include "ui.h"
 
 /* Description:
     Lissajous figures, 10 patterns.
@@ -22,28 +23,28 @@ typedef struct {
     bool locked, releasing;
 } LisKey;
 
-// x = 64 + 56 sin(a*t + phase), y = 64 + 56 sin(b*t).
+// x = 64 + 48 sin(a*t + phase), y = 70 + 48 sin(b*t).
 // Phase unit: 2*pi/256.
 static const LisPattern patterns[LIS_PATTERN_COUNT] = {
-    {3,2,64,LCD_CYAN},     // P01: 3:2, 90 degrees (original)
-    {1,1,64,LCD_GREEN},    // P02: circle
-    {1,2,0,LCD_YELLOW},    // P03: figure eight
-    {1,3,64,LCD_MAGENTA},  // P04: 1:3
-    {3,4,0,LCD_ORANGE},    // P05: 3:4
-    {3,5,64,LCD_WHITE},    // P06: 3:5
-    {4,5,32,LCD_LIGHT_BLUE}, // P07: 4:5, 45 degrees
-    {5,6,64,LCD_PINK},     // P08: 5:6
-    {5,7,32,LCD_LIME},     // P09: 5:7
-    {7,8,64,LCD_GOLD}      // P10: 7:8
+    {3,2,64,UI_ACCENT},     // P01: 3:2, 90 degrees (original)
+    {1,1,64,LCD_RGB565(114,235,185)},    // P02: circle
+    {1,2,0,LCD_RGB565(255,208,107)},    // P03: figure eight
+    {1,3,64,LCD_RGB565(185,133,247)},  // P04: 1:3
+    {3,4,0,LCD_RGB565(250,163,96)},    // P05: 3:4
+    {3,5,64,UI_TEXT},    // P06: 3:5
+    {4,5,32,LCD_RGB565(116,193,255)}, // P07: 4:5, 45 degrees
+    {5,6,64,LCD_RGB565(248,148,194)},     // P08: 5:6
+    {5,7,32,LCD_RGB565(175,232,132)},     // P09: 5:7
+    {7,8,64,LCD_RGB565(250,202,125)}      // P10: 7:8
 };
 
-// Quarter-wave sine table, amplitude 56, full cycle = 256 phases.
+// Quarter-wave sine table, amplitude 48; no runtime scaling.
 static const uint8_t sin_q[65] = {
-    0, 1, 3, 4, 5, 7, 8, 10, 11, 12, 14, 15, 16, 18, 19, 20,
-    21, 23, 24, 25, 26, 28, 29, 30, 31, 32, 33, 34, 36, 37, 38, 39,
-    40, 41, 41, 42, 43, 44, 45, 46, 47, 47, 48, 49, 49, 50, 51, 51,
-    52, 52, 53, 53, 54, 54, 54, 55, 55, 55, 55, 56, 56, 56, 56, 56,
-    56,
+    0, 1, 2, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17,
+    18, 19, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 30, 31, 32, 33,
+    34, 35, 36, 36, 37, 38, 39, 39, 40, 41, 41, 42, 42, 43, 43, 44,
+    44, 45, 45, 46, 46, 46, 47, 47, 47, 47, 47, 48, 48, 48, 48, 48,
+    48,
 };
 
 static inline __attribute__((always_inline)) int32_t sin8(uint32_t p) {
@@ -95,34 +96,27 @@ static void lis_label(uint32_t pattern) {
     seg_write_char(SEG_DIGIT_0, pattern == 9u ? '0' : (char)('1' + pattern));
 }
 
-// DISPLAY OVER, same 5x7 font and rotated packing as Conway.
-static void lis_over(void) {
-    static const uint8_t glyph[11][5] = {
-        {0x7F,0x41,0x41,0x22,0x1C}, {0,0x41,0x7F,0x41,0}, {0x46,0x49,0x49,0x49,0x31},
-        {0x7F,0x09,0x09,0x09,0x06}, {0x7F,0x40,0x40,0x40,0x40}, {0x7E,0x11,0x11,0x11,0x7E},
-        {0x07,0x08,0x70,0x08,0x07}, {0x3E,0x41,0x41,0x41,0x3E}, {0x1F,0x20,0x40,0x20,0x1F},
-        {0x7F,0x49,0x49,0x49,0x41}, {0x7F,0x09,0x19,0x29,0x46}
-    };
-    uint32_t pixels[70];
-    if (!lcd_fill_rect(40u, 12u, 48u, 104u, LCD_BLACK)) return;
-    for (uint32_t i = 0; i < 11u; ++i) {
-        uint32_t x = i < 7u ? 23u + (i << 3) + (i << 2) : 41u + ((i - 7u) << 3) + ((i - 7u) << 2);
-        uint32_t y = i < 7u ? 46u : 68u, *p = pixels;
-        for (uint32_t col = 5; col; --col) {
-            for (uint32_t rep = 0; rep < 2; ++rep) {
-                uint32_t bits = glyph[i][col - 1u];
-                for (uint32_t r = 0; r < 7; ++r, bits >>= 1) *p++ = bits & 1u ? LCD_PACK(LCD_RED, LCD_RED) : 0u;
-            }
-        }
-        if (!lcd_draw_rect(y, LCD_HEIGHT - x - 10u, 14u, 10u, pixels)) return;
-    }
-    timer_delay_ms(800u);
+static bool lis_frame(uint32_t index) {
+    const LisPattern *p = &patterns[index];
+    char ratio[] = {(char)('0' + p->a), '/', (char)('0' + p->b), 0};
+    char label[] = "P01";
+    label[1] = index == 9u ? '1' : '0';
+    label[2] = index == 9u ? '0' : (char)('1' + index);
+    return lcd_clear(UI_BG) && ui_fill(0u, 0u, 128u, 20u, UI_PANEL) &&
+           ui_text(4u, 0u, 54u, "LISSAJOUS", UI_ACCENT, UI_PANEL, false) &&
+           ui_text(68u, 0u, 18u, ratio, UI_TEXT, UI_PANEL, false) &&
+           ui_text(104u, 0u, 20u, label, UI_MUTED, UI_PANEL, true) &&
+           ui_text(4u, 10u, 120u, "K0 NEXT  K1 EXIT", UI_MUTED, UI_PANEL, true) &&
+           ui_fill(5u, 20u, 118u, 105u, UI_LINE) &&
+           ui_fill(6u, 21u, 116u, 103u, UI_FIELD) &&
+           ui_fill(64u, 21u, 1u, 103u, LCD_RGB565(35,49,65)) &&
+           ui_fill(6u, 70u, 116u, 1u, LCD_RGB565(35,49,65));
 }
 
 static uint8_t lis_draw(LisKey *keys, const LisPattern *pattern) {
     uint32_t a = pattern->a, b = pattern->b, px = pattern->phase, py = 0u;
     uint16_t color = pattern->color;
-    int32_t x = 64 + sin8(px), y = 64;
+    int32_t x = 64 + sin8(px), y = 70;
     uint8_t action = lis_keys(keys);
     if (action) return action;
     if (!lcd_draw_pixel((uint32_t)y, LCD_HEIGHT - 1u - (uint32_t)x, color)) return 3u;
@@ -133,7 +127,7 @@ static uint8_t lis_draw(LisKey *keys, const LisPattern *pattern) {
         if (action) return action;
         px += a;
         py += b;
-        int32_t nx = 64 + sin8(px), ny = 64 + sin8(py);
+        int32_t nx = 64 + sin8(px), ny = 70 + sin8(py);
         action = trace(keys, x, y, nx, ny, color);
         if (action) return action;
         x = nx;
@@ -154,10 +148,10 @@ void lissajous(void) {
 
     for (;;) {
         lis_label(pattern);
-        if (!lcd_clear(LCD_BLACK)) return;
+        if (!lis_frame(pattern)) return;
         uint8_t action = lis_draw(&keys, &patterns[pattern]);
         if (action == 3u) return;
-        if (action == 2u) { lis_over(); return; }
+        if (action == 2u) { (void)ui_message_card("DISPLAY OVER", "LISSAJOUS", "ANY KEY - MENU", UI_ACCENT); return; }
         if (++pattern == LIS_PATTERN_COUNT) pattern = 0u;
     }
 }
