@@ -20,12 +20,12 @@ typedef struct {
 } AntRule;
 
 static const AntRule rules[] = {
-    {0x1u, 2u, UI_ACCENT},   // P01: RL
-    {0x5u, 3u, LCD_RGB565(114,235,185)},   // P02: RLR
-    {0xCu, 4u, LCD_RGB565(255,208,107)},  // P03: LLRR
-    {0x6u, 4u, LCD_RGB565(250,163,96)},  // P04: LRRL
-    {0x9u, 4u, LCD_RGB565(185,133,247)}, // P05: RLLR
-    {0x3u, 4u, LCD_RGB565(116,193,255)},   // P06: RRLL
+    {0x1u, 2u, LCD_RGB565(70,239,229)},   // P01: RL
+    {0x5u, 3u, LCD_RGB565(255,96,159)},   // P02: RLR
+    {0xCu, 4u, LCD_RGB565(255,220,66)},  // P03: LLRR
+    {0x6u, 4u, LCD_RGB565(100,142,255)},  // P04: LRRL
+    {0x9u, 4u, LCD_RGB565(126,255,88)}, // P05: RLLR
+    {0x3u, 4u, LCD_RGB565(255,139,60)},   // P06: RRLL
 };
 
 #define ANT_PATTERNS ((uint32_t)(sizeof(rules) / sizeof(rules[0])))
@@ -92,7 +92,7 @@ void ant(void) {
         for (;;) {
             uint8_t action = ant_keys(&keys);
             if (action == 2u) {
-                (void)ui_message_card("DISPLAY OVER", "LANGTON ANT", "ANY KEY - MENU", UI_ACCENT);
+                (void)ui_message_card("DISPLAY OVER", "LANGTON ANT", "K0 REPLAY K1 MENU", UI_ACCENT);
                 return;
             }
             if (action == 1u) break;

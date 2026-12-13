@@ -4,6 +4,7 @@
 #include "lcd.h"
 #include "seg.h"
 #include "timer.h"
+#include "ui.h"
 
 /******************************* Melody data *******************************/
 // Each byte: [duration - 1 (3 bits) | pitch (5 bits)].
@@ -103,8 +104,8 @@ typedef struct {
 } MusicTrack;
 
 static const MusicTrack tracks[] = {
-    {"Canon in C", canon, 220u},
-    {"Fur Elise", elise, 140u},
+    {"Canon in C", canon, 250u},
+    {"Fur Elise", elise, 160u},
     {"Turkish March", turkish, 130u},
     {"Minuet in G", minuet, 260u}
 };
@@ -209,8 +210,8 @@ void music(void) {
     }
 
     buzzer_deinit();
-    if (lcd_clear(LCD_BLACK)) app_centered_text(59u, "MUSIC OVER", LCD_WHITE, LCD_BLACK);
-    return; // app_menu() waits for release and then a fresh key gesture.
+    (void)ui_message_card("MUSIC OVER", "MUSIC PLAYER", "K0 REPLAY K1 MENU", UI_ACCENT);
+    return; // app_menu() handles replay or menu.
 
 done:
     buzzer_deinit();

@@ -16,7 +16,7 @@
 #define SH_LEVEL_MAX  8u
 #define SH_FRAME_MS   70u
 #define SH_POLL_MS    5u
-#define SH_EXIT_MS    1000u
+#define SH_EXIT_MS    2000u
 #define SH_SCORE_MAX  99999u
 
 typedef struct { uint8_t x, y; } ShCell;
@@ -256,5 +256,5 @@ void space_shooter(void) {
         if (sh_due(mtime_read(), deadline)) deadline = mtime_read() + SH_POLL_MS * TICKS_PER_MS;
     }
     (void)ui_end_card("GAME OVER", game.score);
-    // The shared launcher waits for release and one fresh key press.
+    // The shared launcher handles KEY0 replay and KEY1 menu.
 }

@@ -3,7 +3,7 @@
 #include "key.h"
 #include "timer.h"
 
-// 4-second sampling is bandwidth-insensitive; prioritize firmware size.
+// 2-second sampling is bandwidth-insensitive; prioritize firmware size.
 #pragma GCC optimize ("Os")
 
 /******************************* AHT20 / GPIO0 I2C *******************************/
@@ -15,7 +15,7 @@
 #define SENSOR_SDA     (1u << 28)
 #define SENSOR_MASK    (SENSOR_SCL | SENSOR_SDA)
 #define AHT20_ADDR     0x38u
-#define SENSOR_MS      4000u
+#define SENSOR_MS      2000u
 
 static bool exit_requested;
 
@@ -24,7 +24,7 @@ static bool sensor_exit(void) {
     return exit_requested;
 }
 
-// Poll keys throughout conversion and the refresh interval, not just every 4s.
+// Poll keys throughout conversion and the refresh interval, not just every 2s.
 static bool sensor_wait_until(uint32_t deadline) {
     do {
         if (sensor_exit()) return false;

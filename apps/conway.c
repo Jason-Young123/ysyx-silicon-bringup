@@ -17,7 +17,7 @@ typedef struct {
     bool locked, releasing;
 } LifeKey;
 
-static const uint16_t colors[LIFE_PATTERN_COUNT] = {LCD_RGB565(114,235,185), UI_ACCENT, LCD_RGB565(255,208,107), LCD_RGB565(185,133,247), LCD_RGB565(250,163,96), UI_TEXT};
+static const uint16_t colors[LIFE_PATTERN_COUNT] = {LCD_RGB565(70,239,229), LCD_RGB565(255,96,159), LCD_RGB565(255,220,66), LCD_RGB565(100,142,255), LCD_RGB565(126,255,88), LCD_RGB565(255,139,60)};
 
 // KEY1 has priority; KEY0 triggers once per press, rearmed after stable release.
 static uint8_t life_keys(LifeKey *k) {
@@ -193,7 +193,7 @@ void conway(void) {
         }
 
         if (action == 3u) return; // LCD timeout
-        if (action == 2u) { (void)ui_message_card("DISPLAY OVER", "GAME OF LIFE", "ANY KEY - MENU", UI_ACCENT); return; }
+        if (action == 2u) { (void)ui_message_card("DISPLAY OVER", "GAME OF LIFE", "K0 REPLAY K1 MENU", UI_ACCENT); return; }
         if (++pattern == LIFE_PATTERN_COUNT) pattern = 0u;
     }
 }

@@ -132,3 +132,29 @@ write successful !!!
 | 2 | 100 |
 | 3 | 300 |
 | 4 | 1200 |
+
+## System + CoreMark 更新
+
+默认 main.c 恢复应用菜单，Weather 后新增 Coremark。完整系统的预编译固件为 bin/system_coremark.bin；旧 bin 文件均保留。
+
+- Snake：双键持续 2 s 主动结束；按住双键时暂停蛇移动，避免退出手势被撞墙打断。
+- Tetris：双键持续 2 s 主动结束，保持原有短双键旋转与 250 ms 软降。
+- Shooter：原双键 1 s 退出机制不变。
+- Mario：初始 3 条生命，双键结束阈值延长到 4 s，保留移动/跳跃行为。
+- 游戏结束统一 KEY0 重玩，KEY1 菜单；按住导致结束的键必须先松开，再进行选择。
+- Lissajous / Ant / Life：高对比新配色；KEY1 结束后 KEY0 从 P01 重新演示、KEY1 菜单。
+- Music：C01 每单位时长 220→250 ms、C02 140→160 ms；统一结束卡片，KEY0 从 C01 重播，KEY1 菜单。播放中的原切曲/结束行为保留。
+- Weather：刷新间隔 4→2 s，任意键退出后不再等待第二次按键。
+- Coremark：运行中任意键取消，结束页 KEY0 重测/KEY1 返回；带检测的菜单版成绩含轮询开销。独立标准版的原 BIN 和源码仍保留，详见 coremark/README.md。
+
+为了兼容 GCC 14 的 RV32E 构建，原测试文件 test_id.c 仅将 CSR 指令的 Zicsr 选项移入局部汇编，不改变其读 CSR 功能。
+
+## MineSweep 更新
+
+- 新增 MineSweep（Shooter 后、Mario 前），菜单现在 11 个 App、3 页。
+- Snake/Shooter 双键持续 3 秒，Tetris/Mario 双键持续 4 秒主动结束。Tetris 保留 250 ms 双键软降启动延迟和 60 ms 软降间隔、短双键旋转及原消行规则。
+- 扫雷：9×9、10 雷、首次实际揭开时读取 MTIME 随机布雷；首次格及其邻居无雷，0 格通过迭代队列展开连通空白区及边界数字。揭开 71 个非雷格获胜，旗子是辅助标记，不要求全部插旗。
+- K0 向下、K1 向右，长按连移，边缘循环。双键短按（小于 600 ms）揭开/拔旗；600 ms 至不足 3 s 后松开插旗；连续双键 3 s 主动结束，不会先插旗。已揭开的格不响应揭开/插旗，但可正常移走光标。HUD 显示插旗数 Fxx/10，数码管记录首次揭开后的秒数。
+- 游戏结束区分 YOU WIN / YOU LOSE / MANUALLY TERMINATED；输赢时短暂展示雷及错误旗，之后 KEY0 重玩、KEY1 返回菜单。退出手势先完整释放。
+- 渲染采用原创暗色 RGB565 预旋转 12×12 格子贴图（8064 字节只读常量），正常移动仅两次 LCD 窗口写入，揭开仅更新新增格，插旗仅更新目标格及计数。81 字节棋盘、81 字节迭代队列，不使用全屏 framebuffer、堆分配或递归。
+- 本版预编译固件：bin/system_minesweeper.bin，原历史固件保留。编译仍使用 ecos build --project .。

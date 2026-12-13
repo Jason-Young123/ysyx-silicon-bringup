@@ -21,6 +21,7 @@
 #define TET_POLL_MS       5u
 #define TET_CHORD_MS      30u
 #define TET_LONG_MS       250u
+#define TET_EXIT_MS       3000u
 #define TET_REPEAT_FIRST  180u
 #define TET_REPEAT_MS     85u
 #define TET_SOFT_MS       60u
@@ -59,11 +60,11 @@ typedef struct {
     uint8_t kind, rot;
 } Piece;
 
-typedef enum { ACT_NONE, ACT_LEFT, ACT_RIGHT, ACT_ROTATE, ACT_SOFT_ON, ACT_SOFT_OFF } Action;
+typedef enum { ACT_NONE, ACT_LEFT, ACT_RIGHT, ACT_ROTATE, ACT_SOFT_ON, ACT_SOFT_OFF, ACT_EXIT } Action;
 typedef struct {
     uint8_t raw, stable, samples, mode;
     bool acted, soft;
-    uint32_t at;
+    uint32_t at, chord_at;
 } Input;
 
 static inline bool due(uint32_t now, uint32_t deadline) {
@@ -300,11 +301,12 @@ static Action poll_input(Input *in, uint32_t now) {
             in->mode = keys ? 4u : 0u;
             return in->soft ? ACT_SOFT_OFF : ACT_ROTATE;
         }
+        if (raw == 3u && now - in->chord_at >= TET_TICKS(TET_EXIT_MS)) return ACT_EXIT;
         if (!in->soft && due(now, in->at)) { in->soft = true; return ACT_SOFT_ON; }
         return ACT_NONE;
     }
     if (keys == 3u) {
-        in->mode = 3u; in->soft = false; in->at = now + TET_TICKS(TET_LONG_MS);
+        in->mode = 3u; in->soft = false; in->chord_at = now; in->at = now + TET_TICKS(TET_LONG_MS);
         return ACT_NONE;
     }
     if (keys != in->mode) {
@@ -361,6 +363,7 @@ void tetris(void) {
         blink_tick(&blink_edges, &blink_at, now);
 
         Action action = poll_input(&input, now);
+        if (action == ACT_EXIT) goto game_over;
         if (action == ACT_LEFT || action == ACT_RIGHT) {
             int nx = p.x + (action == ACT_LEFT ? -1 : 1);
             if (fits(shapes[p.kind][p.rot], nx, p.y) && !move_piece(&p, nx, p.y, p.rot)) break;
@@ -390,13 +393,7 @@ void tetris(void) {
 
                 p = (Piece){3, 0, next, 0u};
                 if (!fits(shapes[p.kind][0], p.x, p.y)) {
-                    (void)ui_end_card("GAME OVER", score);
-                    // Finish a pending LED notification before returning.
-                    while (blink_edges) {
-                        blink_tick(&blink_edges, &blink_at, mtime_read());
-                        timer_delay_ms(TET_POLL_MS);
-                    }
-                    return;
+                    goto game_over;
                 }
                 next = next_kind();
                 if (!draw_spawn(&p) || !preview(next)) break;
@@ -407,4 +404,9 @@ void tetris(void) {
         timer_delay_ms(TET_POLL_MS);
     }
     led_set(0u, 0u); // LCD transport failure.
+    return;
+
+game_over:
+    led_set(0u, 0u);
+    (void)ui_end_card("GAME OVER", score);
 }

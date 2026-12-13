@@ -2,6 +2,13 @@ schema: 1
 name: ysyx-silicon-bringup
 sources:
   - main.c
+  - coremark/core_main.c
+  - coremark/cancellable/core_list_join.c
+  - coremark/cancellable/core_matrix.c
+  - coremark/cancellable/core_state.c
+  - coremark/core_util.c
+  - coremark/core_portme.c
+  - coremark/coremark_run.c
   - src/seg.c
   - src/buzzer.c
   - src/lcd.c
@@ -17,6 +24,7 @@ sources:
   - apps/snake.c
   - apps/tetris.c
   - apps/shooter.c
+  - apps/minesweeper.c
   - apps/mario.c
   - apps/lissajous.c
   - apps/sierpinski.c

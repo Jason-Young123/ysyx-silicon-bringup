@@ -35,6 +35,8 @@ int main(void) {
 
     app_menu();
     //ant();
+    //coremark_run();
+
 
     //wifi_receive();
 

@@ -18,6 +18,9 @@ void tetris(void);
 // shooter.c
 void space_shooter(void);
 
+// minesweeper.c
+void minesweeper(void);
+
 // mario.c
 void mario(void);
 
@@ -41,6 +44,9 @@ void music(void);
 void sensor(void);
 
 
+
+// CoreMark
+void coremark_run(void);
 
 // wifi.c
 void wifi_receive(void);

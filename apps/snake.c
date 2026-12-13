@@ -22,6 +22,7 @@
 #define SNAKE_BODY_MASK     (SNAKE_BODY_SIZE - 1u)
 #define SNAKE_POLL_TICKS    (5u * TICKS_PER_MS)
 #define SNAKE_DEBOUNCE      3u
+#define SNAKE_EXIT_TICKS    (2000u * TICKS_PER_MS)
 #define SNAKE_MAX_LENGTH    ((SNAKE_GRID_SIZE - 2u) * (SNAKE_GRID_SIZE - 2u))
 #define SNAKE_SPEED_LEVELS  10u
 #define SNAKE_SPEED_FOOD    10u
@@ -141,7 +142,8 @@ void snake(void) {
     if (!snake_spawn_food(&rng, &food)) return;
 
     uint8_t stable = key_read_all(), candidate = stable, samples = SNAKE_DEBOUNCE;
-    uint32_t deadline = mtime_read() + step_ticks;
+    uint32_t deadline = mtime_read() + step_ticks, chord_at = 0u;
+    bool chord = false;
 
     for (;;) {
         // Poll both keys with one MMIO read. Debounce; at most one turn per step.
@@ -156,11 +158,22 @@ void snake(void) {
                 if (++samples == SNAKE_DEBOUNCE) {
                     uint8_t pressed = candidate & (uint8_t)~stable;
                     stable = candidate;
-                    if (!turned && (pressed == 1u || pressed == 2u)) {
+                    if (!chord && !turned && (pressed == 1u || pressed == 2u)) {
                         dir = (uint8_t)((dir + (pressed == 1u ? 3u : 1u)) & 3u);
                         turned = true;
                     }
                 }
+            }
+            if (keys == 3u) {
+                uint32_t now = mtime_read();
+                if (!chord) { chord = true; chord_at = now; }
+                else if (now - chord_at >= SNAKE_EXIT_TICKS) goto game_over;
+                // Keep the snake stationary during the exit gesture.
+                deadline = now + step_ticks;
+            } else if (chord) {
+                chord = false;
+                // Releasing just one key must not cause a turn.
+                stable = candidate = keys; samples = SNAKE_DEBOUNCE;
             }
             timer_delay_ticks((uint32_t)remaining < SNAKE_POLL_TICKS ? (uint32_t)remaining : SNAKE_POLL_TICKS);
         }
@@ -197,5 +210,6 @@ void snake(void) {
         deadline = step_start + step_ticks;
     }
 
+game_over:
     (void)ui_end_card(length == SNAKE_MAX_LENGTH ? "BOARD CLEAR" : "GAME OVER", score);
 }

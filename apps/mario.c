@@ -5,8 +5,8 @@
 #include "ui.h"
 
 // Original retro platformer, 32 independent courses; physical LCD orientation preserved.
-#define MARIO_LIVES    2u
-#define MARIO_EXIT_MS  1500u
+#define MARIO_LIVES    3u
+#define MARIO_EXIT_MS  3000u
 #define FRAME_MS       65u
 #define POLL_MS        5u
 #define TILE_SHIFT     4
@@ -1015,7 +1015,7 @@ static void show_result(bool success) {
     detail[6]=(char)('0'+coins_hi); detail[7]=(char)('0'+coins_lo);
     detail[15]=(char)('0'+life_hi); detail[16]=(char)('0'+life_lo);
     active_input=0;
-    (void)ui_message_card(success ? "COURSE CLEAR" : "GAME OVER", detail, "ANY KEY - MENU", success ? UI_ACCENT : UI_ALERT);
+    (void)ui_message_card(success ? "COURSE CLEAR" : "GAME OVER", detail, "K0 REPLAY K1 MENU", success ? UI_ACCENT : UI_ALERT);
 }
 
 /******************************* Public entry *******************************/
@@ -1047,7 +1047,7 @@ void mario(void) {
             }
             enter_stage();
         }
-        if (!render()) return;
+        if (!render()) { active_input=0; return; }
         // Rendering is counted in the frame budget. No simulated catch-up burst.
         uint32_t deadline = start + FRAME_MS*TICKS_PER_MS;
         do {

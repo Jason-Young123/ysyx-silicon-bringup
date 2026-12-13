@@ -19,12 +19,14 @@ static const MenuApp apps[] = {
     {"Snake",    snake},
     {"Tetris",   tetris},
     {"Shooter",  space_shooter},
+    {"MineSweep", minesweeper},
     {"Mario",    mario},
     {"Lissajous", lissajous},
     {"Ant",      ant},
     {"Life",     conway},
     {"Music",    music},
     {"Weather",  sensor},
+    {"Coremark", coremark_run},
 };
 
 #define MENU_COUNT    ((uint32_t)(sizeof(apps) / sizeof(apps[0])))
@@ -141,10 +143,10 @@ bool ui_end_card(const char *title, uint32_t score) {
            ui_text(10u, 43u, 108u, title, accent, UI_PANEL, true) &&
            ui_text(10u, 55u, 108u, "FINAL SCORE", UI_MUTED, UI_PANEL, true) &&
            ui_number(43u, 65u, 7u, score, UI_TEXT, UI_PANEL) &&
-           ui_text(10u, 77u, 108u, "ANY KEY - MENU", UI_MUTED, UI_PANEL, true);
+           ui_text(10u, 77u, 108u, "K0 REPLAY K1 MENU", UI_MUTED, UI_PANEL, true);
 }
 
-// Low-frequency overlays; the launcher owns the fresh-key wait after app return.
+// Low-frequency overlays; the launcher owns the restart/menu selection.
 bool ui_message_card(const char *title, const char *detail, const char *hint, uint16_t accent) {
     return ui_fill(4u, 42u, 120u, 44u, UI_PANEL) &&
            ui_fill(4u, 42u, 120u, 2u, accent) &&
@@ -269,11 +271,16 @@ void app_menu(void) {
 
         // Gesture is already released: no menu-confirm key leaks into the app.
         if (!lcd_clear(LCD_BLACK)) return;
-        apps[selected].run();
-
-        // Leave the final screen visible until a fresh key press/release.
-        key_init();
-        menu_release();
-        (void)menu_gesture();
+        for (;;) {
+            apps[selected].run();
+            key_init();
+            menu_release();
+            // Weather has already consumed its exit gesture. All other apps own an end card.
+            if (apps[selected].run == sensor) break;
+            uint8_t action;
+            do { action = menu_gesture(); } while (action == 3u);
+            if (action == 2u) break;
+            if (!lcd_clear(LCD_BLACK)) return;
+        }
     }
 }

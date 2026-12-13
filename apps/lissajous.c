@@ -26,16 +26,16 @@ typedef struct {
 // x = 64 + 48 sin(a*t + phase), y = 70 + 48 sin(b*t).
 // Phase unit: 2*pi/256.
 static const LisPattern patterns[LIS_PATTERN_COUNT] = {
-    {3,2,64,UI_ACCENT},     // P01: 3:2, 90 degrees (original)
-    {1,1,64,LCD_RGB565(114,235,185)},    // P02: circle
-    {1,2,0,LCD_RGB565(255,208,107)},    // P03: figure eight
-    {1,3,64,LCD_RGB565(185,133,247)},  // P04: 1:3
-    {3,4,0,LCD_RGB565(250,163,96)},    // P05: 3:4
-    {3,5,64,UI_TEXT},    // P06: 3:5
-    {4,5,32,LCD_RGB565(116,193,255)}, // P07: 4:5, 45 degrees
-    {5,6,64,LCD_RGB565(248,148,194)},     // P08: 5:6
-    {5,7,32,LCD_RGB565(175,232,132)},     // P09: 5:7
-    {7,8,64,LCD_RGB565(250,202,125)}      // P10: 7:8
+    {3,2,64,LCD_RGB565(70,239,229)},     // P01: 3:2, 90 degrees (original)
+    {1,1,64,LCD_RGB565(255,96,159)},    // P02: circle
+    {1,2,0,LCD_RGB565(255,220,66)},    // P03: figure eight
+    {1,3,64,LCD_RGB565(100,142,255)},  // P04: 1:3
+    {3,4,0,LCD_RGB565(126,255,88)},    // P05: 3:4
+    {3,5,64,LCD_RGB565(255,139,60)},    // P06: 3:5
+    {4,5,32,LCD_RGB565(195,111,255)}, // P07: 4:5, 45 degrees
+    {5,6,64,LCD_RGB565(240,246,255)},     // P08: 5:6
+    {5,7,32,LCD_RGB565(255,77,77)},     // P09: 5:7
+    {7,8,64,LCD_RGB565(81,174,255)}      // P10: 7:8
 };
 
 // Quarter-wave sine table, amplitude 48; no runtime scaling.
@@ -151,7 +151,7 @@ void lissajous(void) {
         if (!lis_frame(pattern)) return;
         uint8_t action = lis_draw(&keys, &patterns[pattern]);
         if (action == 3u) return;
-        if (action == 2u) { (void)ui_message_card("DISPLAY OVER", "LISSAJOUS", "ANY KEY - MENU", UI_ACCENT); return; }
+        if (action == 2u) { (void)ui_message_card("DISPLAY OVER", "LISSAJOUS", "K0 REPLAY K1 MENU", UI_ACCENT); return; }
         if (++pattern == LIS_PATTERN_COUNT) pattern = 0u;
     }
 }
