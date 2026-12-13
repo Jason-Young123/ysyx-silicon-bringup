@@ -21,7 +21,7 @@
 #define MS_CHORD_MS      60u
 #define MS_REPEAT_FIRST  250u
 #define MS_REPEAT_MS     90u
-#define MS_FLAG_MS       600u
+#define MS_FLAG_MS       400u
 #define MS_EXIT_MS       2000u
 #define MS_TICKS(ms)     ((ms) * TICKS_PER_MS)
 
