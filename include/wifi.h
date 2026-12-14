@@ -46,6 +46,9 @@ wifi_status_t wifi_at(const char *cmd, uint32_t timeout_ms, const uint8_t **resp
 wifi_status_t wifi_scan(wifi_scan_result_t *result);
 // Query the current association, and optionally the station IPv4 address.
 wifi_status_t wifi_link_query(wifi_link_t *link, bool with_ip);
+// Last verified association. Menu can refresh with a bounded read-only probe.
+bool wifi_link_cached(void);
+bool wifi_link_poll(void);
 // RAM-only AT+CWJAP_CUR. Optional module error code 1..4 on failure.
 wifi_status_t wifi_join(const wifi_ap_t *ap, const char *password, uint8_t *reason);
 wifi_status_t wifi_disconnect(void);

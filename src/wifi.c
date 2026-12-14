@@ -39,6 +39,9 @@ static wifi_status_t manager_terminal(const uint8_t *p, uint32_t n) {
 }
 
 static uint8_t captured[RX_CAP];
+static bool uart_initialized, cached_connected;
+static uint8_t poll_failures;
+bool wifi_link_cached(void) { return cached_connected; }
 static volatile uint32_t soft_ticks = (MTIME_HZ + WIFI_BAUD / 2u) / WIFI_BAUD;
 void wifi_init(void) {
     U1_LCR = 0u;
@@ -48,6 +51,7 @@ void wifi_init(void) {
     GPIO_FUNC &= ~UART_PINS;
     GPIO_DIR |= GPIO_TX;
     timer_delay_ms(20u);
+    uart_initialized=true;
 }
 
 /* RV32E / ILP32E: receive all bytes inside one compact assembly hot loop.
@@ -494,7 +498,7 @@ static void wipe(void *data, uint32_t n) {
     while (n--) *p++=0;
 }
 
-wifi_status_t wifi_link_query(wifi_link_t *link, bool with_ip) {
+static wifi_status_t wifi_link_query_impl(wifi_link_t *link, bool with_ip) {
     if (!link) return WIFI_PROTOCOL;
     *link=(wifi_link_t){0};
     const uint8_t *p; uint32_t n;
@@ -519,6 +523,26 @@ wifi_status_t wifi_link_query(wifi_link_t *link, bool with_ip) {
     return WIFI_OK;
 }
 
+wifi_status_t wifi_link_query(wifi_link_t *link, bool with_ip) {
+    wifi_status_t status=wifi_link_query_impl(link,with_ip);
+    cached_connected=status==WIFI_OK && link && link->connected;
+    poll_failures=0;
+    return status;
+}
+
+// Short read-only poll from the idle menu, not from app/game hot loops.
+// Accept an explicit No AP response at once; tolerate one UART/timeout error.
+bool wifi_link_poll(void) {
+    if (!uart_initialized) wifi_init();
+    const uint8_t *p; uint32_t n;
+    wifi_link_t state;
+    wifi_status_t status=wifi_at_impl("AT+CWJAP_CUR?",400u,&p,&n,true,true);
+    bool valid=(status==WIFI_OK || status==WIFI_AT_ERROR) && wifi_parse_link(p,n,&state)==WIFI_OK;
+    if (valid) { cached_connected=state.connected; poll_failures=0; }
+    else if (poll_failures<2u && ++poll_failures==2u) cached_connected=false;
+    return cached_connected;
+}
+
 wifi_status_t wifi_join(const wifi_ap_t *ap, const char *password, uint8_t *reason) {
     // 32+64 doubled for escaped arguments plus syntax/BSSID, <256 bytes.
     char cmd[256];
@@ -541,6 +565,8 @@ wifi_status_t wifi_join(const wifi_ap_t *ap, const char *password, uint8_t *reas
 
 wifi_status_t wifi_disconnect(void) {
     debug_text("[WIFI] CWQAP disconnect\r\n");
-    return wifi_at_impl("AT+CWQAP",5000u,0,0,true,true);
+    wifi_status_t status=wifi_at_impl("AT+CWQAP",5000u,0,0,true,true);
+    if (status==WIFI_OK) { cached_connected=false; poll_failures=0; }
+    return status;
 }
 #endif

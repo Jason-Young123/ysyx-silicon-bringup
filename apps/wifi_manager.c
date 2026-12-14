@@ -6,7 +6,6 @@
 #include "timer.h"
 #include "seg.h"
 #include "Vkeyboard.h"
-#include "key_gesture.h"
 
 #pragma GCC optimize ("Os")
 
@@ -20,6 +19,7 @@ static wifi_scan_result_t scan;
 static wifi_link_t link;
 static wifi_ap_t link_ap;
 static bool extra_link;
+static uint32_t connected_index;
 #define WIFI_GREEN LCD_RGB565(74,222,128)
 #define WIFI_HIGHLIGHT LCD_RGB565(22,67,84)
 
@@ -29,11 +29,21 @@ static bool same_bssid(const uint8_t *a, const uint8_t *b) {
 }
 static bool is_connected(const wifi_ap_t *ap) { return link.connected && same_bssid(ap->bssid,link.bssid); }
 static uint32_t list_count(void) { return scan.count + (extra_link ? 1u : 0u); }
-static const wifi_ap_t *entry(uint32_t i) { return i < scan.count ? &scan.ap[i] : &link_ap; }
+// Logical first row is always the verified connected BSSID. Keep the underlying
+// scan array RSSI sorted so disconnect/switch never disturbs the other rows.
+static const wifi_ap_t *entry(uint32_t i) {
+    if (link.connected) {
+        if (!i) return extra_link ? &link_ap : &scan.ap[connected_index];
+        if (extra_link || i <= connected_index) --i;
+    }
+    return &scan.ap[i];
+}
 static void sync_link_entry(void) {
-    extra_link=false;
+    extra_link=false; connected_index=0;
     if (!link.connected) return;
-    for (uint32_t i=0;i<scan.count;++i) if (is_connected(&scan.ap[i])) return;
+    for (uint32_t i=0;i<scan.count;++i) {
+        if (is_connected(&scan.ap[i])) { connected_index=i; return; }
+    }
     // A connected AP may be absent in current scan (or below top 64).
     link_ap=(wifi_ap_t){0};
     for (uint32_t i=0;i<sizeof(link_ap.ssid);++i) link_ap.ssid[i]=link.ssid[i];
@@ -129,7 +139,7 @@ static bool list_page(uint32_t selected, wifi_status_t status) {
     while (total>=100u) { total-=100u; ++hundreds; }
     label[2]=(char)('0'+hundreds);
     two_digits(label+3,total); two_digits(label+7,page+1u); two_digits(label+10,pages?pages:1u);
-    if (!ui_fill(0u,12u,128u,92u,UI_BG) || !ui_text(4u,12u,72u,label,UI_MUTED,UI_BG,false) || !ui_text(80u,12u,44u,"2X SCAN",UI_MUTED,UI_BG,true)) return false;
+    if (!ui_fill(0u,12u,128u,92u,UI_BG) || !app_centered_text(12u,label,UI_MUTED,UI_BG)) return false;
     for (uint32_t i=0;i<ROWS;++i) {
         uint32_t index=page*ROWS+i;
         if (index>=count) break;
@@ -205,8 +215,8 @@ static bool connected_screen(key_gesture_t *g) {
     if (!connection_frame(false)) return true;
     key_gesture_reset(g);
     for (;;) {
-        key_action_t a=key_gesture_wait(g,false,false);
-        if (a==KG_BOTH_LONG) { key_gesture_reset(g); return true; }
+        key_action_t a=key_gesture_wait(g,false);
+        if (a==KG_BOTH_LONG) continue; // Ignore held chord; never disconnect on release.
         if (a==KG_K1) {
             if (details) { details=false; if (!connection_frame(false)) return true; }
             else { (void)refresh_link(false); return false; }
@@ -214,7 +224,7 @@ static bool connected_screen(key_gesture_t *g) {
             details=!details;
             if (!refresh_link(true) || !link.connected) {
                 (void)(lcd_clear(UI_BG) && ui_message_card("LINK LOST","CHECK NETWORK","ANY KEY BACK",UI_ALERT));
-                key_gesture_reset(g); (void)key_gesture_wait(g,false,false); return false;
+                key_gesture_reset(g); (void)key_gesture_wait(g,false); return false;
             }
             if (!connection_frame(details)) return true;
         } else if (a==KG_BOTH) {
@@ -225,8 +235,8 @@ static bool connected_screen(key_gesture_t *g) {
                 if (known && !link.connected) return false;
                 if (!error_frame("DISCONNECT FAIL",s==WIFI_OK?"CHECK STATUS":error_name(s))) return true;
                 key_gesture_reset(g);
-                key_action_t retry=key_gesture_wait(g,false,false);
-                if (retry==KG_BOTH_LONG) return true;
+                key_action_t retry;
+                do { retry=key_gesture_wait(g,false); } while (retry==KG_BOTH_LONG);
                 if (retry!=KG_K0) return false;
             }
         }
@@ -243,12 +253,12 @@ static bool select_ap(const wifi_ap_t *chosen,key_gesture_t *g) {
         if (!wait_frame("LINK STATUS",ssid)) return true;
         if (refresh_link(true) && link.connected && is_connected(&ap)) return connected_screen(g);
         // Stale marker: do not show an incorrect connected state.
-        if (!(lcd_clear(UI_BG) && ui_message_card("LINK LOST","RESCAN NETWORK","ANY KEY BACK",UI_ALERT))) return true;
-        key_gesture_reset(g); (void)key_gesture_wait(g,false,false); return false;
+        if (!(lcd_clear(UI_BG) && ui_message_card("LINK LOST","REOPEN WIFI MGR","ANY KEY BACK",UI_ALERT))) return true;
+        key_gesture_reset(g); (void)key_gesture_wait(g,false); return false;
     }
     if (!ap.ssid[0]) {
         if (!(lcd_clear(UI_BG) && ui_message_card("HIDDEN SSID","SSID REQUIRED","ANY KEY BACK",UI_ALERT))) return true;
-        key_gesture_reset(g); (void)key_gesture_wait(g,false,false); return false;
+        key_gesture_reset(g); (void)key_gesture_wait(g,false); return false;
     }
     for (;;) {
         char password[WIFI_PASSWORD_MAX+1u]={0};
@@ -265,7 +275,7 @@ static bool select_ap(const wifi_ap_t *chosen,key_gesture_t *g) {
         if (known && is_connected(&ap)) return connected_screen(g);
         if (!error_frame("CONNECT FAIL",status==WIFI_OK?"CHECK LINK":join_error(status,reason))) return true;
         key_gesture_reset(g);
-        key_action_t a=key_gesture_wait(g,false,false);
+        key_action_t a=key_gesture_wait(g,false);
         if (a==KG_BOTH_LONG) return true;
         if (a!=KG_K0) return false;
         // Retry goes back to an empty password keyboard, not a saved credential.
@@ -275,43 +285,44 @@ static bool select_ap(const wifi_ap_t *chosen,key_gesture_t *g) {
 void wifi_manager(void) {
     key_init(); seg_init();
     key_gesture_t g; key_gesture_reset(&g);
-    bool ready=false;
     link=(wifi_link_t){0}; extra_link=false;
+    if (!wait_frame("SCANNING","ESP-01S AT")) return;
+    wifi_status_t status=wifi_prepare();
+    scan.count=scan.total=scan.invalid=0;
+    bool prepared=status==WIFI_OK;
+    if (prepared) status=wifi_scan(&scan);
+    // Query even when the scan has failed, to retain a connected but unlisted AP.
+    if (prepared || wifi_link_cached())
+        (void)refresh_link(false);
+    else sync_link_entry();
+    seg_display_deci(scan.total);
+    uint32_t selected=0;
+    if (!list_frame(selected,status)) return;
+    key_gesture_reset(&g);
     for (;;) {
-        if (!wait_frame("SCANNING",ready?"SEARCHING 2.4G":"ESP-01S AT")) return;
-        wifi_status_t status=ready?WIFI_OK:wifi_prepare();
-        scan.count=scan.total=scan.invalid=0;
-        if (status==WIFI_OK) {
-            ready=true; status=wifi_scan(&scan);
-            if (status==WIFI_OK || status==WIFI_PROTOCOL) (void)refresh_link(false);
-            else { link=(wifi_link_t){0}; sync_link_entry(); ready=false; }
-        } else { link=(wifi_link_t){0}; sync_link_entry(); ready=false; }
-        seg_display_deci(scan.total);
-        uint32_t selected=0;
-        if (!list_frame(selected,status)) return;
-        key_gesture_reset(&g);
-        for (;;) {
-            key_action_t a=key_gesture_wait(&g,true,true);
-            uint32_t count=list_count();
-            if (a==KG_BOTH_LONG) { key_gesture_reset(&g); return; }
-            // KEY1 double always rescans. KEY0 double opens a connected row, otherwise rescans.
-            if (a==KG_DOUBLE1 || (a==KG_DOUBLE0 && (!count || !is_connected(entry(selected))))) break;
-            if (!count) continue;
-            if (a==KG_BOTH || a==KG_DOUBLE0) {
-                if (select_ap(entry(selected),&g)) { key_gesture_reset(&g); return; }
-                if (selected>=list_count()) selected=0;
-                if (!list_frame(selected,status)) return;
-                key_gesture_reset(&g); continue;
+        key_action_t a=key_gesture_wait(&g,true);
+        uint32_t count=list_count();
+        if (a==KG_BOTH_LONG) return; // Redraw menu now; its input gate waits for release.
+        if (!count) continue;
+        if (a==KG_BOTH) {
+            wifi_ap_t chosen=*entry(selected);
+            if (select_ap(&chosen,&g)) return;
+            // Preserve the selected BSSID after moving the connected AP to row zero.
+            selected=0;
+            for (uint32_t i=0;i<list_count();++i) {
+                if (same_bssid(entry(i)->bssid,chosen.bssid)) { selected=i; break; }
             }
-            if (a!=KG_K0 && a!=KG_K1) continue;
-            uint32_t old=selected;
-            selected=a==KG_K0?(selected?selected-1u:count-1u):(selected+1u==count?0u:selected+1u);
-            if (old==selected) continue;
-            if (old/ROWS!=selected/ROWS) {
-                if (!list_page(selected,status)) return;
-            } else {
-                if (!ap_row(24u+(old%ROWS)*ROW_H,entry(old),false) || !ap_row(24u+(selected%ROWS)*ROW_H,entry(selected),true)) return;
-            }
+            if (!list_frame(selected,status)) return;
+            key_gesture_reset(&g); continue; // Gate input AFTER frame is visible.
+        }
+        if (a!=KG_K0 && a!=KG_K1) continue;
+        uint32_t old=selected;
+        selected=a==KG_K0?(selected?selected-1u:count-1u):(selected+1u==count?0u:selected+1u);
+        if (old==selected) continue;
+        if (old/ROWS!=selected/ROWS) {
+            if (!list_page(selected,status)) return;
+        } else {
+            if (!ap_row(24u+(old%ROWS)*ROW_H,entry(old),false) || !ap_row(24u+(selected%ROWS)*ROW_H,entry(selected),true)) return;
         }
     }
 }

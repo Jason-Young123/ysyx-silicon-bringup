@@ -144,7 +144,7 @@ static bool aht_measure(int32_t *temp, uint32_t *hum) {
     return false; // Sensor busy beyond the bounded conversion window.
 }
 
-/******************************* Weather station UI *******************************/
+/******************************* Temperature / humidity UI *******************************/
 #define SENSOR_BG     LCD_RGB565(23, 29, 43)
 #define SENSOR_TITLE  LCD_RGB565(171, 196, 240)
 #define SENSOR_LABEL  LCD_RGB565(205, 211, 221)
@@ -235,7 +235,7 @@ static bool sensor_frame(void) {
     // Short LCD bands let key presses interrupt even the initial drawing.
     for (uint32_t y = 0; y < LCD_HEIGHT; y += 8u)
         if (sensor_exit() || !sensor_fill(0u, y, LCD_WIDTH, 8u, SENSOR_BG)) return false;
-    return !sensor_exit() && app_centered_text(6u, "WEATHER STATION", SENSOR_TITLE, SENSOR_BG) &&
+    return !sensor_exit() && app_centered_text(6u, "TEMP & HUMIDITY", SENSOR_TITLE, SENSOR_BG) &&
            !sensor_exit() && sensor_fill(8u, 22u, 112u, 1u, SENSOR_LINE) &&
            !sensor_exit() && app_centered_text(28u, "TEMPERATURE", SENSOR_LABEL, SENSOR_BG) &&
            !sensor_exit() && sensor_icon(39u, 0u, SENSOR_TEMP) &&

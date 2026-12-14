@@ -1,10 +1,74 @@
 #include "Vkeyboard.h"
-#include "key_gesture.h"
 #include "key.h"
 #include "timer.h"
 #include "ui.h"
 
 #pragma GCC optimize ("Os")
+
+// Gesture recognizer shared by the keyboard and WiFi Manager.
+#define MS(n) ((n)*TICKS_PER_MS)
+#define DB MS(15u)
+#define HOLD MS(400u)
+#define REPEAT MS(105u)
+#define CHORD MS(2000u)
+
+static key_action_t single(uint8_t k) { return k == 1u ? KG_K0 : KG_K1; }
+
+key_action_t key_gesture_step(key_gesture_t *s, uint8_t raw, uint32_t now, bool repeat) {
+    raw &= 3u;
+    if (raw != s->candidate) { s->candidate = raw; s->changed = now; }
+    uint8_t prev = s->stable;
+    if (now - s->changed >= DB) s->stable = s->candidate;
+    uint8_t k = s->stable;
+    if (s->blocked) {
+        if (!k) { s->blocked = false; s->held = 0; s->chord = false; s->repeated = false; }
+        return KG_NONE;
+    }
+    if (k == 3u && !s->chord) {
+        s->chord = true; s->chord_at = now; s->held = 3u;
+    }
+    if (s->chord) {
+        if (k == 3u && now - s->chord_at >= CHORD) {
+            s->blocked = true; s->chord = false; return KG_BOTH_LONG;
+        }
+        if (prev == 3u && k != 3u) {
+            s->chord = false; s->held = 0; s->blocked = k != 0u;
+            return now - s->chord_at >= CHORD ? KG_BOTH_LONG : KG_BOTH;
+        }
+        return KG_NONE;
+    }
+    if (k && k != prev) {
+        s->held = k; s->repeat_at = now + HOLD; s->repeated = false;
+    }
+    if (k && repeat && (int32_t)(now - s->repeat_at) >= 0) {
+        s->repeated = true; s->repeat_at = now + REPEAT; return single(k);
+    }
+    if (!k && prev && s->held) {
+        uint8_t old = s->held; s->held = 0;
+        if (s->repeated) { s->repeated = false; return KG_NONE; }
+        return single(old);
+    }
+    return KG_NONE;
+}
+
+#ifndef KEY_GESTURE_HOST_TEST
+void key_gesture_reset(key_gesture_t *s) {
+    uint8_t n = 0;
+    while (n < 4u) {
+        timer_delay_ms(5u);
+        n = key_read_all() ? 0u : n+1u;
+    }
+    *s = (key_gesture_t){0};
+    s->changed = mtime_read();
+}
+
+key_action_t key_gesture_wait(key_gesture_t *s, bool repeat) {
+    for (;;) {
+        key_action_t a = key_gesture_step(s, key_read_all(), mtime_read(), repeat);
+        if (a != KG_NONE) return a;
+        timer_delay_ms(5u);
+    }
+}
 
 #define COLS 6u
 #define CELLS 42u
@@ -67,14 +131,14 @@ vkeyboard_result_t vkeyboard_read(const char *title, char *buf, uint32_t cap, ui
     bool reveal = false, short_error = false, full_error = false;
     uint32_t reveal_until = 0;
     for (;;) {
-        key_action_t action = key_gesture_step(&g,key_read_all(),mtime_read(),false,true);
+        key_action_t action = key_gesture_step(&g,key_read_all(),mtime_read(),true);
         if (reveal && (int32_t)(mtime_read()-reveal_until)>=0) {
             reveal = false;
             if (!password_field(buf,n,masked,false,short_error)) goto error;
         }
         if (action == KG_NONE) { timer_delay_ms(5u); continue; }
         if (action == KG_BOTH_LONG || (action == KG_BOTH && pos == 41u)) {
-            clear_buf(buf,cap); key_gesture_reset(&g); return VKEYBOARD_CANCEL;
+            clear_buf(buf,cap); return VKEYBOARD_CANCEL;
         }
         if (action == KG_K0 || action == KG_K1) {
             uint8_t old = pos;
@@ -114,3 +178,4 @@ vkeyboard_result_t vkeyboard_read(const char *title, char *buf, uint32_t cap, ui
 error:
     clear_buf(buf,cap); key_gesture_reset(&g); return VKEYBOARD_DRAW_ERROR;
 }
+#endif // KEY_GESTURE_HOST_TEST

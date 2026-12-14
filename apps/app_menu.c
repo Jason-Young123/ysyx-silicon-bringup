@@ -5,6 +5,7 @@
 #include "seg.h"
 #include "ui.h"
 #include "menu_icons.h"
+#include "wifi.h"
 
 /******************************* Application registry *******************************/
 
@@ -25,7 +26,7 @@ static const MenuApp apps[] = {
     {"Ant",      ant},
     {"Life",     conway},
     {"Music",    music},
-    {"Weather",  sensor},
+    {"Temp/Hum", sensor},
     {"Coremark", coremark_run},
     {"WiFi Mgr", wifi_manager},
 };
@@ -227,9 +228,38 @@ static bool menu_page(uint32_t top, uint32_t selected, uint32_t previous_top) {
     return true;
 }
 
+// Compact WiFi status glyph, logical 14x10 columns packed in LCD order.
+static bool menu_wifi_icon(bool connected) {
+    static const uint16_t shape[10] = {
+        0x03f0u,0x0c0cu,0x3003u,0x0000u,0x01e0u,
+        0x0618u,0x0000u,0x00c0u,0x00c0u,0x0000u
+    };
+    const uint16_t green=LCD_RGB565(74,222,128);
+    uint32_t n=0;
+    for (uint32_t x=14u;x;--x) {
+        uint16_t bit=(uint16_t)(1u<<(x-1u));
+        for (uint32_t y=0;y<10u;y+=2u) {
+            uint16_t a=connected && (shape[y]&bit)?green:UI_BG;
+            uint16_t b=connected && (shape[y+1u]&bit)?green:UI_BG;
+            pixels[n++]=LCD_PACK(a,b);
+        }
+    }
+    return lcd_draw_rect(1u,LCD_HEIGHT-110u-14u,10u,14u,pixels);
+}
+
+static uint32_t menu_wifi_due;
+static bool menu_wifi_idle(void) {
+    if ((int32_t)(mtime_read()-menu_wifi_due)<0) return true;
+    bool old=wifi_link_cached(), current=wifi_link_poll();
+    // Check more frequently while associated; limit work if no ESP is attached.
+    menu_wifi_due=mtime_read()+(current?5000u:15000u)*TICKS_PER_MS;
+    return old==current || menu_wifi_icon(current);
+}
+
 static bool menu_frame(uint32_t top, uint32_t selected) {
     return lcd_clear(UI_BG) &&
            app_centered_text(1u, "YSYX / APPS", UI_TEXT, UI_BG) &&
+           menu_wifi_icon(wifi_link_cached()) &&
            menu_page(top, selected, UINT32_MAX) &&
            app_centered_text(108u, "K0 PREV  K1 NEXT", UI_MUTED, UI_BG) &&
            app_centered_text(118u, "BOTH OPEN", UI_ACCENT, UI_BG);
@@ -253,9 +283,12 @@ static void menu_release(void) {
 }
 
 // Execute only upon full release. A simultaneous chord supersedes a single key.
-static uint8_t menu_gesture(void) {
+static uint8_t menu_gesture(bool status_bar) {
     uint8_t state;
-    do { state = menu_keys(); } while (state == 0u);
+    do {
+        state = menu_keys();
+        if (!state && status_bar && !menu_wifi_idle()) return 0u;
+    } while (state == 0u);
     uint8_t action = state;
     while ((state = menu_keys()) != 0u) {
         if (state == 3u) action = 3u;
@@ -271,11 +304,17 @@ void app_menu(void) {
         seg_init();
         if (!lcd_init()) return;
         if (!menu_frame(top, selected)) return;
-        menu_release();
+        menu_release(); // Screen already drawn. Do not interpret the old held chord.
+        menu_wifi_due=mtime_read()+1000u*TICKS_PER_MS;
 
         for (;;) {
-            uint8_t action = menu_gesture();
+            uint8_t action = menu_gesture(true);
+            if (!action) return;
             if (action == 3u) break;
+            // Postpone the idle probe while the user is actively navigating.
+            uint32_t now=mtime_read();
+            if ((int32_t)(menu_wifi_due-now)<800*(int32_t)TICKS_PER_MS)
+                menu_wifi_due=now+800u*TICKS_PER_MS;
             uint32_t old = selected, old_top = top;
             if (action == 1u) selected = selected ? selected - 1u : MENU_COUNT - 1u;
             else selected = selected + 1u == MENU_COUNT ? 0u : selected + 1u;
@@ -294,11 +333,12 @@ void app_menu(void) {
         for (;;) {
             apps[selected].run();
             key_init();
+            // WiFi returns on the 2s threshold; draw the menu before waiting for release.
+            if (apps[selected].run == wifi_manager) break;
             menu_release();
-            // These apps already consume their own exit gesture.
-            if (apps[selected].run == sensor || apps[selected].run == wifi_manager) break;
+            if (apps[selected].run == sensor) break;
             uint8_t action;
-            do { action = menu_gesture(); } while (action == 3u);
+            do { action = menu_gesture(false); } while (action == 3u);
             if (action == 2u) break;
             if (!lcd_clear(LCD_BLACK)) return;
         }
