@@ -48,7 +48,10 @@ void sensor(void);
 // CoreMark
 void coremark_run(void);
 
-// wifi.c
+// wifi_scanner.c
+void wifi_scanner(void);
+
+// Legacy UART1 diagnostic
 void wifi_receive(void);
 
 

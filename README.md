@@ -99,7 +99,7 @@ sudo python3 hfplink_wsl.py /path/to/test/bin --write
 
 ## 系统应用与按键操作
 
-系统采用图标式菜单，每页显示 4 个 App，目前共 11 个 App、3 页：
+系统采用图标式菜单，每页显示 4 个 App，目前共 12 个 App、3 页：
 
 - Menu（系统菜单）：KEY0 选择上一个应用，KEY1 选择下一个应用，支持自动翻页及首尾循环；同时短按双键进入当前选中的应用。
 
@@ -124,3 +124,5 @@ sudo python3 hfplink_wsl.py /path/to/test/bin --write
 - Weather（温湿度监测）：通过 AHT20 传感器获取当前环境温度及相对湿度，每2秒自动刷新显示，按下任意键直接返回菜单。
 
 - Coremark（处理器性能测试）：执行 CoreMark 1.0 性能测试及正确性验证，完成后显示跑分、CoreMark/MHz、迭代次数、测试耗时及 CRC 校验结果。测试过程中按下任意键可主动终止跑分，显示 MANUALLY TERMINATED，不保留本次测试成绩。
+
+- WiFi Scan（无线网络扫描仪）：进入时自动扫描 2.4 GHz WiFi，LCD 按信号强度由强至弱显示 SSID、RSSI（dBm）、信道和加密方式，每页 3 个 AP，数码管显示扫描到的 AP 数。KEY0 下一页（循环），KEY1 重新扫描，双键返回菜单。扫描期间专用软件 UART 独占 CPU，不响应按键；收到完整 AT 结束行即返回，15 秒仅为扫描超时上限。中文等非 ASCII 名称保留原始 UTF-8，LCD 暂以问号代替。不需要连接热点；ESP-01S 必须预先设置为 9600 8N1 无流控。详见 docs/wifi_scanner.md。

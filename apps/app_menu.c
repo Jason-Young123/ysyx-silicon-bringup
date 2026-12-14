@@ -27,6 +27,7 @@ static const MenuApp apps[] = {
     {"Music",    music},
     {"Weather",  sensor},
     {"Coremark", coremark_run},
+    {"WiFi Scan", wifi_scanner},
 };
 
 #define MENU_COUNT    ((uint32_t)(sizeof(apps) / sizeof(apps[0])))
@@ -90,6 +91,9 @@ static inline uint8_t glyph_col(char c, uint32_t col) {
     if (c >= 'a' && c <= 'z') return lower[(unsigned)(c - 'a')][col];
     if (c >= '0' && c <= '9') return font[26u + (unsigned)(c - '0')][col];
     if (c == '>') return arrow[col];
+    if (c == '?') { static const uint8_t q[5] = {0x02,0x01,0x59,0x09,0x06}; return q[col]; }
+    if (c == '_') return 0x40u;
+    if (c == ':') return col == 2u ? 0x36u : 0u;
     if (c == '.') return col == 2u ? 0x60u : 0u;
     if (c == '/') return (uint8_t)(0x40u >> col);
     return c == '-' ? 0x08u : 0u;
@@ -275,8 +279,8 @@ void app_menu(void) {
             apps[selected].run();
             key_init();
             menu_release();
-            // Weather has already consumed its exit gesture. All other apps own an end card.
-            if (apps[selected].run == sensor) break;
+            // These apps already consume their own exit gesture.
+            if (apps[selected].run == sensor || apps[selected].run == wifi_scanner) break;
             uint8_t action;
             do { action = menu_gesture(); } while (action == 3u);
             if (action == 2u) break;
