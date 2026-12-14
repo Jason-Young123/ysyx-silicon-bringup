@@ -30,4 +30,13 @@ void test_buzzer_notes(void);
 void test_lcd_fill_screen(void);
 
 
+// test_http.c
+void test_http(void);
+
+
+// test_ntp.c
+void test_ntp(void);
+
+
+
 #endif

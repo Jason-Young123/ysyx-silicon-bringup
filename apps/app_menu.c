@@ -29,6 +29,7 @@ static const MenuApp apps[] = {
     {"Temp/Hum", sensor},
     {"Coremark", coremark_run},
     {"WiFi Mgr", wifi_manager},
+    {"Net Test", net_test},
 };
 
 #define MENU_COUNT    ((uint32_t)(sizeof(apps) / sizeof(apps[0])))
@@ -334,7 +335,7 @@ void app_menu(void) {
             apps[selected].run();
             key_init();
             // WiFi returns on the 2s threshold; draw the menu before waiting for release.
-            if (apps[selected].run == wifi_manager) break;
+            if (apps[selected].run == wifi_manager || apps[selected].run == net_test) break;
             menu_release();
             if (apps[selected].run == sensor) break;
             uint8_t action;

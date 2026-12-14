@@ -246,6 +246,25 @@ wifi_status_t wifi_at(const char *cmd, uint32_t timeout_ms, const uint8_t **resp
     return wifi_at_impl(cmd,timeout_ms,response,length,false,false);
 }
 
+wifi_status_t wifi_wire_exchange(const char *cmd, const uint8_t *data, uint32_t length, uint32_t timeout_ms, const uint8_t **response, uint32_t *received) {
+    if (!response || !received) return WIFI_PROTOCOL;
+    *response = captured; *received = 0;
+    if (!timeout_ms || timeout_ms > MAX_WAIT_MS || (cmd && (data || length)) || (!data && length) || (data && (!length || length > 2048u))) return WIFI_PROTOCOL;
+    if (cmd) send_at(cmd);
+    else if (data) {
+        for (uint32_t i=0; i<length; ++i) {
+            soft_write(data[i], i+1u==length);
+            if (i+1u<length) timer_delay_ticks(soft_ticks*2u);
+        }
+    }
+    uint32_t deadline = mtime_read() + timeout_ms*TICKS_PER_MS;
+    uint32_t r = wifi_rx_burst(captured, RX_CAP, soft_ticks, deadline);
+    *received = RX_CAP - (r & 0xFFFFu);
+    if ((r>>16)==2u || (r>>16)==3u) return WIFI_FRAMING;
+    if (*received==RX_CAP) return WIFI_OVERFLOW;
+    return *received ? WIFI_OK : WIFI_TIMEOUT;
+}
+
 wifi_status_t wifi_prepare(void) {
     wifi_init();
     debug_text("[WIFI] boot baud="); debug_uint(WIFI_BAUD); debug_text(" phase="); debug_text(WIFI_RX_EARLY ? "1/4\r\n" : "3/8\r\n");

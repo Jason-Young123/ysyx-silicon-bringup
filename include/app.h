@@ -51,6 +51,9 @@ void coremark_run(void);
 // wifi_manager.c
 void wifi_manager(void);
 
+// net_test.c
+void net_test(void);
+
 // Legacy UART1 diagnostic
 void wifi_receive(void);
 
