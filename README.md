@@ -125,4 +125,4 @@ sudo python3 hfplink_wsl.py /path/to/test/bin --write
 
 - Coremark（处理器性能测试）：执行 CoreMark 1.0 性能测试及正确性验证，完成后显示跑分、CoreMark/MHz、迭代次数、测试耗时及 CRC 校验结果。测试过程中按下任意键可主动终止跑分，显示 MANUALLY TERMINATED，不保留本次测试成绩。
 
-- WiFi Scan（无线网络扫描仪）：进入时自动扫描 2.4 GHz WiFi，LCD 按信号强度由强至弱显示 SSID、RSSI（dBm）、信道和加密方式，每页 3 个 AP，数码管显示扫描到的 AP 数。KEY0 下一页（循环），KEY1 重新扫描，双键返回菜单。扫描期间专用软件 UART 独占 CPU，不响应按键；接收数据后通过约 33 ms 静默窗口识别完整 AT 结束行，15 秒仅为扫描超时上限。UART0 输出错误阶段及帧错误类型，便于真机定位。中文等非 ASCII 名称保留原始 UTF-8，LCD 暂以问号代替。不需要连接热点；ESP-01S 必须预先设置为 9600 8N1 无流控。详见 docs/wifi_scanner.md。
+- WiFi Mgr（无线网络管理器）：进入自动扫描 2.4 GHz WiFi，按 RSSI 排序，每页 3 个网络，数码管显示扫描到的 AP 数；高亮当前项，绿色勾表示已连接。KEY0 上一个、KEY1 下一个，长按对应方向快速选择，双键短按确认连接（已连接项打开状态页），双键长按 2 秒返回菜单；双击任一单键重新扫描，但已连接项 KEY0 双击打开状态页，KEY1 双击仍可扫描。加密网络通过 6×7 虚拟键盘手动输入密码：KEY0 右移、KEY1 下移，长按连移，双键短按输入/执行功能，长按 2 秒取消；大小写、符号、空格、删除和提交均支持。连接页 KEY0 Details、KEY1 Back、双键短按断开，详情页显示 SSID/IP/BSSID/RSSI/信道。不使用 EEPROM 保存密码，也不写 ESP 默认 WiFi 配置。扫描/连接期间不刷新 LCD 或处理按键；AT 收到结束行后约 33 ms 返回，不需要固定等待。详见 docs/wifi_manager.md。

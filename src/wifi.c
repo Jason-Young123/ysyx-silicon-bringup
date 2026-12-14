@@ -26,6 +26,18 @@ wifi_status_t wifi_text_terminal(const uint8_t *p, uint32_t n) {
 }
 
 #ifndef WIFI_HOST_TEST
+// Manager commands can emit a WIFI CONNECTED/GOT IP/DISCONNECT notification
+// immediately after their terminal line. The scanner's strict path is unchanged.
+static wifi_status_t manager_terminal(const uint8_t *p, uint32_t n) {
+    wifi_status_t status = wifi_text_terminal(p,n);
+    if (status != WIFI_TIMEOUT) return status;
+    for (uint32_t i=0; i<n; ++i) if (p[i]=='\n') {
+        wifi_status_t line = wifi_text_terminal(p,i+1u);
+        if (line != WIFI_TIMEOUT) status = line;
+    }
+    return status;
+}
+
 static uint8_t captured[RX_CAP];
 static volatile uint32_t soft_ticks = (MTIME_HZ + WIFI_BAUD / 2u) / WIFI_BAUD;
 void wifi_init(void) {
@@ -189,10 +201,10 @@ static void debug_uint(uint32_t v) {
     do { uint32_t q = v / 10u; buf[n++] = (char)('0' + v - 10u*q); v = q; } while (v);
     while (n) debug_char((uint8_t)buf[--n]);
 }
-static void debug_result(wifi_status_t status, uint32_t raw, uint32_t n) {
+static void debug_result(wifi_status_t status, uint32_t raw, uint32_t n, bool sensitive) {
     debug_text("[WIFI] status="); debug_uint(status);
     debug_text(" rx="); debug_uint(n); debug_text(" raw="); debug_uint(raw); debug_text("\r\n");
-    if (status != WIFI_OK) {
+    if (status != WIFI_OK && !sensitive) {
         static const char hex[] = "0123456789ABCDEF";
         debug_text("[WIFI] tail HEX: ");
         for (uint32_t i = n > 48u ? n - 48u : 0u; i < n; ++i) {
@@ -202,7 +214,7 @@ static void debug_result(wifi_status_t status, uint32_t raw, uint32_t n) {
     }
 }
 
-wifi_status_t wifi_at(const char *cmd, uint32_t timeout_ms, const uint8_t **response, uint32_t *length) {
+static wifi_status_t wifi_at_impl(const char *cmd, uint32_t timeout_ms, const uint8_t **response, uint32_t *length, bool manager, bool sensitive) {
     if (response) *response = captured;
     if (length) *length = 0;
     if (!cmd || !timeout_ms || timeout_ms > MAX_WAIT_MS) return WIFI_PROTOCOL;
@@ -215,15 +227,19 @@ wifi_status_t wifi_at(const char *cmd, uint32_t timeout_ms, const uint8_t **resp
         uint32_t r = wifi_rx_burst(captured + n, cap, soft_ticks, deadline);
         n += cap - (r & 0xFFFFu); raw = r >> 16;
         if (raw == 2u || raw == 3u) { status = WIFI_FRAMING; break; }
-        status = wifi_text_terminal(captured, n);
+        status = manager ? manager_terminal(captured,n) : wifi_text_terminal(captured, n);
         if (status != WIFI_TIMEOUT) break;
         if (n == RX_CAP) { status = WIFI_OVERFLOW; break; }
         // Incomplete response: re-arm immediately, with the same overall deadline.
         // No console/LCD output while any data may still be in flight.
     } while ((int32_t)(mtime_read() - deadline) < 0);
     if (length) *length = n;
-    debug_result(status, raw, n);
+    debug_result(status, raw, n, sensitive);
     return status;
+}
+
+wifi_status_t wifi_at(const char *cmd, uint32_t timeout_ms, const uint8_t **response, uint32_t *length) {
+    return wifi_at_impl(cmd,timeout_ms,response,length,false,false);
 }
 
 wifi_status_t wifi_prepare(void) {
@@ -300,6 +316,17 @@ static int32_t hex_digit(char c) {
     return -1;
 }
 
+static bool parse_mac(const char *mac, uint8_t out[6]) {
+    for (uint32_t i=0; i<6u; ++i) {
+        uint32_t j=(i<<1)+i;
+        if (!mac[j] || !mac[j+1]) return false;
+        int32_t a=hex_digit(mac[j]), b=hex_digit(mac[j+1]);
+        if (a<0 || b<0 || mac[j+2]!=(i==5u?'\0':':')) return false;
+        out[i]=(uint8_t)((a<<4)|b);
+    }
+    return true;
+}
+
 static bool parse_ap(const uint8_t *p, const uint8_t *end, wifi_ap_t *ap) {
     int32_t auth, rssi, ch, unused;
     char mac[18];
@@ -313,13 +340,7 @@ static bool parse_ap(const uint8_t *p, const uint8_t *end, wifi_ap_t *ap) {
         if (!number(&p, end, &unused) || !take(&p, end, ',') || !number(&p, end, &unused)) return false;
     }
     if (!take(&p, end, ')') || p != end) return false;
-    for (uint32_t i = 0; i < 6u; ++i) {
-        uint32_t j = (i << 1) + i;
-        if (!mac[j] || !mac[j+1]) return false;
-        int32_t a = hex_digit(mac[j]), b = hex_digit(mac[j+1]);
-        if (a < 0 || b < 0 || mac[j+2] != (i == 5u ? '\0' : ':')) return false;
-        ap->bssid[i] = (uint8_t)((a << 4) | b);
-    }
+    if (!parse_mac(mac,ap->bssid)) return false;
     ap->auth = (uint8_t)auth; ap->rssi = (int8_t)rssi; ap->channel = (uint8_t)ch;
     return true;
 }
@@ -364,5 +385,162 @@ wifi_status_t wifi_scan(wifi_scan_result_t *result) {
     // Keep complete rows for diagnostics; the UI labels any incomplete scan.
     if (status == WIFI_OK && result->invalid) return WIFI_PROTOCOL;
     return status;
+}
+#endif
+
+// Quoted AT arguments: never allow raw CR/LF/control characters. Escaping
+// is required for comma, double quote and backslash in legacy ESP AT.
+static bool put_char(char **p, const char *end, char c) {
+    if (*p >= end) return false;
+    *(*p)++ = c; return true;
+}
+static bool put_text(char **p, const char *end, const char *s) {
+    while (*s) if (!put_char(p,end,*s++)) return false;
+    return true;
+}
+static bool put_arg(char **p, const char *end, const char *s, uint32_t max, bool ascii) {
+    if (!put_char(p,end,'"')) return false;
+    for (uint32_t i=0; s[i]; ++i) {
+        uint8_t c = (uint8_t)s[i];
+        if (i>=max || c<32u || c==127u || (ascii && c>126u)) return false;
+        if ((c=='"' || c=='\\' || c==',') && !put_char(p,end,'\\')) return false;
+        if (!put_char(p,end,(char)c)) return false;
+    }
+    return put_char(p,end,'"');
+}
+
+bool wifi_join_command(char *out, uint32_t cap, const wifi_ap_t *ap, const char *password) {
+    if (!out || !cap) return false;
+    out[0]=0;
+    if (!ap || !password || !ap->ssid[0]) return false;
+    char *p=out; const char *end=out+cap-1u;
+    static const char hex[]="0123456789abcdef";
+    if (!put_text(&p,end,"AT+CWJAP_CUR=") || !put_arg(&p,end,ap->ssid,WIFI_SSID_MAX,false) ||
+        !put_char(&p,end,',') || !put_arg(&p,end,password,WIFI_PASSWORD_MAX,true) ||
+        !put_text(&p,end,",\"")) goto fail;
+    for (uint32_t i=0; i<6u; ++i) {
+        if (i && !put_char(&p,end,':')) goto fail;
+        if (!put_char(&p,end,hex[ap->bssid[i]>>4]) || !put_char(&p,end,hex[ap->bssid[i]&15u])) goto fail;
+    }
+    if (!put_char(&p,end,'"')) goto fail;
+    *p=0; return true;
+fail:
+    // Failed construction may have left sensitive bytes in the caller's buffer.
+    for (volatile char *q=out; q<p; ++q) *q=0;
+    return false;
+}
+
+static bool prefix(const uint8_t **p, const uint8_t *end, const char *s) {
+    const uint8_t *q=*p;
+    while (*s) if (q==end || *q++!=(uint8_t)*s++) return false;
+    *p=q; return true;
+}
+static const uint8_t *line_end(const uint8_t *p, const uint8_t *end) {
+    while (p<end && *p!='\n') ++p;
+    return p;
+}
+
+wifi_status_t wifi_parse_link(const uint8_t *data, uint32_t length, wifi_link_t *link) {
+    *link=(wifi_link_t){0};
+    bool no_ap=false;
+    const uint8_t *end=data+length;
+    for (const uint8_t *start=data; start<end;) {
+        const uint8_t *e=line_end(start,end);
+        if (e==end) break;
+        const uint8_t *p=start; start=e+1;
+        if (e>p && e[-1]=='\r') --e;
+        if (prefix(&p,e,"No AP") && p==e) { no_ap=true; continue; }
+        if (!prefix(&p,e,"+CWJAP_CUR:") && !prefix(&p,e,"+CWJAP:")) continue;
+        if (prefix(&p,e,"No AP") && p==e) { no_ap=true; continue; }
+        char mac[18]; int32_t ch,rssi;
+        if (!quoted(&p,e,link->ssid,sizeof(link->ssid)) || !take(&p,e,',') ||
+            !quoted(&p,e,mac,sizeof(mac)) || !parse_mac(mac,link->bssid) ||
+            !take(&p,e,',') || !number(&p,e,&ch) || ch<1 || ch>14 ||
+            !take(&p,e,',') || !number(&p,e,&rssi) || rssi<-127 || rssi>0 || p!=e) return WIFI_PROTOCOL;
+        link->channel=(uint8_t)ch; link->rssi=(int8_t)rssi; link->connected=true; return WIFI_OK;
+    }
+    return no_ap ? WIFI_OK : WIFI_PROTOCOL;
+}
+
+bool wifi_parse_ip(const uint8_t *data, uint32_t length, char ip[16]) {
+    const uint8_t *end=data+length;
+    ip[0]=0;
+    for (const uint8_t *start=data; start<end;) {
+        const uint8_t *e=line_end(start,end);
+        if (e==end) break;
+        const uint8_t *p=start; start=e+1;
+        if (e>p && e[-1]=='\r') --e;
+        if (!prefix(&p,e,"+CIFSR:STAIP:") && !prefix(&p,e,"+CIFSR:STAIP,")) continue;
+        char tmp[16];
+        if (!quoted(&p,e,tmp,sizeof(tmp)) || p!=e) return false;
+        const char *q=tmp; bool nonzero=false;
+        for (uint32_t i=0; i<4u; ++i) {
+            uint32_t n=0,digits=0;
+            while (*q>='0' && *q<='9') { if (++digits>3u) return false; n=n*10u+(uint32_t)(*q++-'0'); }
+            if (!digits || n>255u || *q!=(i==3u?'\0':'.')) return false;
+            if (n) nonzero=true;
+            if (i<3u) ++q;
+        }
+        if (!nonzero) return false;
+        for (uint32_t i=0;;++i) { ip[i]=tmp[i]; if (!tmp[i]) break; }
+        return true;
+    }
+    return false;
+}
+
+#ifndef WIFI_HOST_TEST
+static void wipe(void *data, uint32_t n) {
+    volatile uint8_t *p=(volatile uint8_t *)data;
+    while (n--) *p++=0;
+}
+
+wifi_status_t wifi_link_query(wifi_link_t *link, bool with_ip) {
+    if (!link) return WIFI_PROTOCOL;
+    *link=(wifi_link_t){0};
+    const uint8_t *p; uint32_t n;
+    debug_text("[WIFI] CWJAP query\r\n");
+    wifi_status_t status=wifi_at_impl("AT+CWJAP_CUR?",2000u,&p,&n,true,true);
+    if (status==WIFI_AT_ERROR) {
+        if (wifi_parse_link(p,n,link)==WIFI_OK && !link->connected) return WIFI_OK;
+        // Older firmware may only expose the legacy read-only query.
+        status=wifi_at_impl("AT+CWJAP?",2000u,&p,&n,true,true);
+    }
+    if (status!=WIFI_OK) {
+        // Some legacy versions report No AP with ERROR.
+        if (status==WIFI_AT_ERROR && wifi_parse_link(p,n,link)==WIFI_OK && !link->connected) return WIFI_OK;
+        return status;
+    }
+    status=wifi_parse_link(p,n,link);
+    if (status!=WIFI_OK || !link->connected || !with_ip) return status;
+    debug_text("[WIFI] CIFSR query\r\n");
+    status=wifi_at_impl("AT+CIFSR",2000u,&p,&n,true,true);
+    if (status==WIFI_OK) (void)wifi_parse_ip(p,n,link->ip);
+    // Association is still valid if DHCP has not yet completed.
+    return WIFI_OK;
+}
+
+wifi_status_t wifi_join(const wifi_ap_t *ap, const char *password, uint8_t *reason) {
+    // 32+64 doubled for escaped arguments plus syntax/BSSID, <256 bytes.
+    char cmd[256];
+    if (reason) *reason=0;
+    if (!wifi_join_command(cmd,sizeof(cmd),ap,password)) { wipe(cmd,sizeof(cmd)); return WIFI_PROTOCOL; }
+    // No command or response hex logging for credentials, even if echo is enabled.
+    debug_text("[WIFI] CWJAP connect\r\n");
+    const uint8_t *p; uint32_t n;
+    wifi_status_t status=wifi_at_impl(cmd,30000u,&p,&n,true,true);
+    wipe(cmd,sizeof(cmd));
+    if (reason && status!=WIFI_OK) {
+        for (uint32_t i=0;i+8u<=n;++i) {
+            const uint8_t *q=p+i;
+            if ((i==0u || p[i-1]=='\n') && prefix(&q,p+n,"+CWJAP:") && q<p+n && *q>='1' && *q<='4') { *reason=(uint8_t)(*q-'0'); break; }
+        }
+    }
+    wipe(captured,n);
+    return status;
+}
+
+wifi_status_t wifi_disconnect(void) {
+    debug_text("[WIFI] CWQAP disconnect\r\n");
+    return wifi_at_impl("AT+CWQAP",5000u,0,0,true,true);
 }
 #endif

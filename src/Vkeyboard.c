@@ -1,0 +1,116 @@
+#include "Vkeyboard.h"
+#include "key_gesture.h"
+#include "key.h"
+#include "timer.h"
+#include "ui.h"
+
+#pragma GCC optimize ("Os")
+
+#define COLS 6u
+#define CELLS 42u
+#define VK_SELECTED UI_ACCENT
+#define VK_COMMAND LCD_RGB565(37, 65, 88)
+#define VK_CELL LCD_RGB565(30, 41, 59)
+
+static const char lower_keys[] = "abcdefghijklmnopqrstuvwxyz0123456789";
+static const char upper_keys[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+static const char symbol_keys[] = "!@#$%^&*()-_=+[]{}\\|;:'\",.<>/?`~0123";
+_Static_assert(sizeof(lower_keys)==37u && sizeof(upper_keys)==37u && sizeof(symbol_keys)==37u, "36 character keys per page");
+static const char *const commands[] = {"ABC", "!?#", "SP", "DEL", "OK", "ESC"};
+
+static const char *keyboard_chars(uint8_t mode) {
+    return mode == 2u ? symbol_keys : mode == 1u ? upper_keys : lower_keys;
+}
+
+static bool cell(uint8_t pos, uint8_t mode, bool selected) {
+    uint32_t x = 4u + (pos % COLS)*20u, y = 27u + (pos / COLS)*12u;
+    uint16_t bg = selected ? VK_SELECTED : pos >= 36u ? VK_COMMAND : VK_CELL;
+    char letter[2] = {0, 0};
+    const char *label;
+    if (pos < 36u) { letter[0] = keyboard_chars(mode)[pos]; label = letter; }
+    else if (pos == 36u) label = mode == 1u ? "abc" : "ABC";
+    else if (pos == 37u) label = mode == 2u ? "a-z" : "!?#";
+    else label = commands[pos-36u];
+    return ui_text(x, y, 18u, label, selected ? UI_BG : UI_TEXT, bg, true);
+}
+
+static bool password_field(const char *buf, uint32_t n, bool masked, bool last, bool short_error) {
+    char display[16];
+    uint32_t count = n < 15u ? n : 15u, start = n - count;
+    for (uint32_t i=0; i<count; ++i) display[i] = masked && !(last && i+1u == count) ? '*' : buf[start+i];
+    display[count] = 0;
+    return ui_text(4u, 14u, 94u, n ? display : "Enter text", short_error ? UI_ALERT : UI_TEXT, UI_FIELD, false) &&
+           ui_number(100u, 14u, 3u, n, UI_MUTED, UI_FIELD);
+}
+
+static bool draw(const char *title, const char *buf, uint32_t n, bool masked, uint8_t mode, uint8_t pos) {
+    if (!lcd_clear(UI_BG) || !ui_text(4u, 1u, 120u, title, UI_TEXT, UI_BG, true) ||
+        !password_field(buf,n,masked,false,false)) return false;
+    for (uint8_t i=0; i<CELLS; ++i) if (!cell(i,mode,i==pos)) return false;
+    return ui_text(4u, 113u, 120u, "K0 > K1 DOWN BOTH OK", UI_MUTED, UI_BG, true);
+}
+
+static void clear_buf(char *buf, uint32_t cap) {
+    volatile char *p = buf;
+    while (cap--) *p++ = 0;
+}
+
+vkeyboard_result_t vkeyboard_read(const char *title, char *buf, uint32_t cap, uint32_t min_chars, bool masked) {
+    if (!buf || !cap || min_chars >= cap) return VKEYBOARD_CANCEL;
+    uint32_t n = 0;
+    while (n+1u < cap && buf[n]) ++n;
+    buf[n] = 0;
+    uint8_t mode = 0, pos = 0;
+    key_gesture_t g;
+    key_init(); key_gesture_reset(&g);
+    if (!draw(title ? title : "Keyboard",buf,n,masked,mode,pos)) goto error;
+    bool reveal = false, short_error = false, full_error = false;
+    uint32_t reveal_until = 0;
+    for (;;) {
+        key_action_t action = key_gesture_step(&g,key_read_all(),mtime_read(),false,true);
+        if (reveal && (int32_t)(mtime_read()-reveal_until)>=0) {
+            reveal = false;
+            if (!password_field(buf,n,masked,false,short_error)) goto error;
+        }
+        if (action == KG_NONE) { timer_delay_ms(5u); continue; }
+        if (action == KG_BOTH_LONG || (action == KG_BOTH && pos == 41u)) {
+            clear_buf(buf,cap); key_gesture_reset(&g); return VKEYBOARD_CANCEL;
+        }
+        if (action == KG_K0 || action == KG_K1) {
+            uint8_t old = pos;
+            pos = action == KG_K0 ? (pos % COLS == COLS-1u ? pos-(COLS-1u) : pos+1u) : (pos+COLS >= CELLS ? pos+COLS-CELLS : pos+COLS);
+            if (!cell(old,mode,false) || !cell(pos,mode,true)) goto error;
+            continue;
+        }
+        if (action != KG_BOTH) continue;
+        if (pos == 36u || pos == 37u) {
+            mode = pos == 36u ? (mode == 1u ? 0u : 1u) : (mode == 2u ? 0u : 2u);
+            for (uint8_t i=0; i<CELLS; ++i) if (!cell(i,mode,i==pos)) goto error;
+            continue;
+        }
+        if (pos == 40u) {
+            if (n >= min_chars) { key_gesture_reset(&g); return VKEYBOARD_OK; }
+            short_error = true; reveal = false;
+            if (!ui_text(4u,113u,120u,"TOO SHORT",UI_ALERT,UI_BG,true) || !password_field(buf,n,masked,false,true)) goto error;
+            continue;
+        }
+        if (pos == 39u) {
+            if (n) buf[--n] = 0;
+            reveal = false;
+        } else if (n+1u < cap) {
+            buf[n++] = pos == 38u ? ' ' : keyboard_chars(mode)[pos]; buf[n] = 0;
+            reveal = masked; reveal_until = mtime_read() + 700u*TICKS_PER_MS;
+        } else {
+            full_error = true;
+            if (!ui_text(4u,113u,120u,"INPUT FULL",UI_ALERT,UI_BG,true)) goto error;
+            continue;
+        }
+        if (short_error || full_error) {
+            short_error = full_error = false;
+            if (!ui_text(4u,113u,120u,"K0 > K1 DOWN BOTH OK",UI_MUTED,UI_BG,true)) goto error;
+        }
+        if (!password_field(buf,n,masked,reveal,false)) goto error;
+    }
+error:
+    clear_buf(buf,cap); key_gesture_reset(&g); return VKEYBOARD_DRAW_ERROR;
+}
