@@ -138,7 +138,7 @@ void wifi_scanner(void) {
     key_init(); seg_init(); release_keys();
     bool ready = false;
     for (;;) {
-        if (!start_frame(ready ? "SEARCHING 2.4G" : "ESP-01S 9600")) return;
+        if (!start_frame(ready ? "SEARCHING 2.4G" : "ESP-01S AT")) return;
         wifi_status_t status = ready ? WIFI_OK : wifi_prepare();
         scan.count = scan.total = scan.invalid = 0;
         if (status == WIFI_OK) {

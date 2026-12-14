@@ -1,17 +1,17 @@
-# Functional RV32E model for the linked wifi_rx_text instructions, not silicon timing.
+# Functional RV32E model for the linked wifi_rx_burst; optional 4x8-byte direct-mapped cache.
 import re
 import sys
 from pathlib import Path
 s=Path(sys.argv[1] if len(sys.argv)>1 else 'build/retrosoc_fw.txt').read_text()
-s=s.split('<wifi_rx_text>:',1)[1].split('\n\n',1)[0]
+s=s.split('<wifi_rx_burst>:',1)[1].split('\n\n',1)[0]
 code={int(a,16):int(w,16) for a,w in re.findall(r'^([0-9a-f]+):\s+([0-9a-f]{8})\s',s,re.M)}
 def sx(v,n): return (v^(1<<(n-1)))-(1<<(n-1))
-def run(data, cap=16384, timeout=None):
-    T=2604; start=5000; end=start+len(data)*10*T
-    deadline=timeout or end+5*T
+def run(data, cap=16384, timeout=None, miss_ticks=0, start=5000):
+    T=2604; end=start+len(data)*10*T
+    deadline=timeout or end+2000000
     regs=[0]*16; buf=0x10000; sp=0x20000; sentinel=0x1234
     regs[1]=sentinel;regs[2]=sp;regs[10:14]=[buf,cap,T,deadline]
-    mem={};pc=min(code);now=0
+    mem={};pc=min(code);now=0;cache=[-1]*4
     def read(a,n):
         if a==0x02000000: return now
         if a==0x10100004:
@@ -23,6 +23,8 @@ def run(data, cap=16384, timeout=None):
     def write(a,v,n):
         for i in range(n):mem[a+i]=(v>>(8*i))&255
     while pc!=sentinel:
+        line=pc>>3; idx=line&3
+        if cache[idx]!=line: now+=miss_ticks; cache[idx]=line
         w=code[pc]; op=w&127; rd=(w>>7)&31; f=(w>>12)&7; r1=(w>>15)&31;r2=(w>>20)&31
         nxt=pc+4; val=None; now+=2
         if op==0x37:val=w&0xfffff000
@@ -53,19 +55,23 @@ def run(data, cap=16384, timeout=None):
         else:raise ValueError(hex(w))
         if val is not None and rd:regs[rd]=val&0xffffffff
         pc=nxt
-        assert now<deadline+T*20
-    n=regs[10]&65535; st=regs[10]>>16
+        assert now<deadline+1000000
+    n=cap-(regs[10]&65535); st=regs[10]>>16
     assert regs[1]==sentinel and regs[2]==sp
     return st,bytes(mem.get(buf+i,0) for i in range(n)),now
-for data,expected,body in [
-    (b'\r\nOK\r\nextra',4,b'\r\nOK\r\n'),
-    (b'ERROR\r\nextra',5,b'ERROR\r\n'),
-    (b'FAIL\r\nextra',5,b'FAIL\r\n'),
-    (b'NOK\r\nXFAIL\r\nXERROR\r\nOK\r\n',4,b'NOK\r\nXFAIL\r\nXERROR\r\nOK\r\n'),
-    (b'+CWLAP:(3,"foo",-56,"00:11:22:33:44:55",1,0,0)\r\n'*15+b'\r\nOK\r\n',4,None),
-    (b'no terminal\r\n',1,b'no terminal\r\n')]:
+for data in [b"\r\nOK\r\n", b"ERROR\r\n", b"NOK\r\nXFAIL\r\nXERROR\r\nOK\r\n", b"+CWLAP:(3,\"foo\",-56,\"00:11:22:33:44:55\",1,0,0)\r\n"*15+b"\r\nOK\r\n", bytes(range(256))]:
     st,received,t=run(data)
-    assert st==expected and received==(body if body is not None else data),(st,received[:100],len(received))
-    print('PASS',st,len(received),'ticks',t)
-st,b,t=run(b'abcde',cap=3);assert (st,b)==(0,b'abc')
-print('PASS buffer full')
+    assert st==1 and received==data,(st,received[:100],len(received))
+    assert t < 5000+len(data)*10*2604+1000000
+    print("PASS quiet window",len(received),"ticks",t)
+st,b,t=run(b"abcde",cap=3);assert (st,b)==(0,b"abc")
+print("PASS buffer full")
+st,b,t=run(b"",timeout=100000);assert (st,b)==(1,b"")
+print("PASS first-byte timeout")
+
+# Synthetic cache miss penalty, not a calibrated board timing model.
+for offset in (5000, 5040, 5100, 5200):
+    sample = bytes(range(256))
+    st,b,t = run(sample, miss_ticks=150, start=offset)
+    assert st==1 and b==sample,(st,len(b),offset)
+print("PASS 256-byte burst, modeled 4x8-byte cache, 150-tick line-miss penalty")

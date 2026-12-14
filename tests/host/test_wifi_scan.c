@@ -7,6 +7,17 @@ static wifi_scan_result_t result;
 static void parse(const char *data) { wifi_parse_scan((const uint8_t *)data, (uint32_t)strlen(data), &result); }
 
 int main(void) {
+#define TERM(v) wifi_text_terminal((const uint8_t *)(v), sizeof(v)-1u)
+    assert(TERM("OK\r\n") == WIFI_OK);
+    assert(TERM("\r\nOK\r\n\r\n") == WIFI_OK);
+    assert(TERM("ERROR\r\n") == WIFI_AT_ERROR);
+    assert(TERM("FAIL\r\n") == WIFI_AT_ERROR);
+    assert(TERM("NOK\r\n") == WIFI_TIMEOUT);
+    assert(TERM("XFAIL\r\n") == WIFI_TIMEOUT);
+    assert(TERM("XERROR\r\n") == WIFI_TIMEOUT);
+    assert(TERM("OK\r") == WIFI_TIMEOUT);
+    assert(TERM("+CWLAP:(3,\"OK\",-56)\r\n") == WIFI_TIMEOUT);
+#undef TERM
     parse("+CWLAP:(3,\"YSLWIFI_7231\",-56,\"88:52:04:b5:72:31\",1,-14,0)\r\n"
           "+CWLAP:(3,\"608\",-40,\"50:92:6a:f6:04:1a\",1,-2,0)\r\n"
           "+CWLAP:(4,\"\xE7\x8C\xB9\",-83,\"7c:99:2e:fc:2a:ee\",6,-11,0)\r\n\r\nOK\r\n");

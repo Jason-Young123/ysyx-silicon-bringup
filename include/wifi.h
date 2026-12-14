@@ -4,7 +4,12 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#ifndef WIFI_BAUD
 #define WIFI_BAUD 9600u
+#endif
+#ifndef WIFI_RX_EARLY
+#define WIFI_RX_EARLY 1 // Earlier 1/4-bit sample; 0 restores diagnostic 3/8.
+#endif
 #define WIFI_SCAN_MAX 64u
 #define WIFI_SSID_MAX 32u
 
@@ -29,6 +34,8 @@ void wifi_init(void);
 wifi_status_t wifi_prepare(void);
 wifi_status_t wifi_at(const char *cmd, uint32_t timeout_ms, const uint8_t **response, uint32_t *length);
 wifi_status_t wifi_scan(wifi_scan_result_t *result);
+// Inspect a complete terminal AT line; also usable by host tests.
+wifi_status_t wifi_text_terminal(const uint8_t *data, uint32_t length);
 // Parse complete CWLAP lines, strongest first; also usable by host tests.
 void wifi_parse_scan(const uint8_t *data, uint32_t length, wifi_scan_result_t *result);
 
