@@ -69,7 +69,7 @@ static bool list(uint32_t top, uint32_t selected, bool connected) {
 }
 
 static bool check_link(void) {
-    if (net_busy()) return false;
+    if (net_busy() && net_recover()!=NET_OK) return false;
     if (!wifi_link_cached() && wifi_prepare()!=WIFI_OK) return false;
     wifi_link_t link;
     return wifi_link_query(&link,true)==WIFI_OK && link.connected && link.ip[0];
@@ -81,7 +81,8 @@ void net_test(void) {
     key_gesture_t keys;
     key_init(); seg_display_deci(0);
     if (!lcd_clear(UI_BG) || !app_centered_text(1u,"NET TEST",UI_ACCENT,UI_BG) ||
-        !ui_caption(4u,114u,120u,"BOTH (HOLD): PING (MENU)",UI_MUTED,UI_BG) ||
+        !ui_hint(104u,"K0 PREV  K1 NEXT",UI_MUTED,UI_BG) ||
+        !ui_hint(116u,"K0 + K1  PING / EXIT",UI_MUTED,UI_BG) ||
         !ui_text(4u,12u,120u,"CHECKING WIFI...",UI_MUTED,UI_BG,false)) return;
     bool connected=check_link();
     if (!list(top,selected,connected)) return;

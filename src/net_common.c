@@ -1,5 +1,7 @@
 #include "net_internal.h"
 #include "wifi.h"
+#include "tcp.h"
+#include "udp.h"
 #include "timer.h"
 #include <string.h>
 
@@ -105,4 +107,61 @@ int net_prepare_socket(void) {
     rc=net_wifi_error(wifi_at("AT+CIPMODE=0",1500u,0,0)); if (rc<0) return rc;
     wifi_status_t mode=wifi_at("AT+CIPDINFO=0",1500u,0,0);
     return mode==WIFI_AT_ERROR?NET_OK:net_wifi_error(mode);
+}
+
+// Strict line validation. Do not mistake binary +IPD data or an isolated OK
+// for evidence that CIPSTATUS has confirmed the socket is gone.
+static bool no_live_socket(const uint8_t *p,uint32_t n) {
+    bool status=false,ok=false;
+    for(uint32_t i=0;i<n;) {
+        uint32_t start=i;
+        while(i<n&&p[i]!='\n') ++i;
+        if(i==n) return false;
+        uint32_t end=i++;
+        if(end>start&&p[end-1u]=='\r') --end;
+        uint32_t len=end-start;const uint8_t *line=p+start;
+        if(!len) continue;
+        if(net_equal(line,len,"AT+CIPSTATUS")) continue;
+        if(net_equal(line,len,"OK")) {if(!status) return false;ok=true;continue;}
+        if(net_equal(line,len,"WIFI DISCONNECT")||net_equal(line,len,"WIFI CONNECTED")||net_equal(line,len,"WIFI GOT IP")||net_equal(line,len,"CLOSED")) continue;
+        if(len==8u&&!memcmp(line,"STATUS:",7u)&&!status&&!ok&&(line[7]=='2'||line[7]=='4'||line[7]=='5')) {status=true;continue;}
+        // A present +CIPSTATUS record, STATUS:3, malformed or unrecognized data
+        // cannot prove closure.
+        return false;
+    }
+    return status&&ok;
+}
+static bool verify_closed(void) {
+    const uint8_t *p;uint32_t n;
+    return wifi_at("AT+CIPSTATUS",2000u,&p,&n)==WIFI_OK&&no_live_socket(p,n);
+}
+static bool close_ack(const uint8_t *p,uint32_t n) {
+    bool ok=false;
+    for(uint32_t i=0;i<n;) {
+        uint32_t start=i;
+        while(i<n&&p[i]!='\n') ++i;
+        if(i==n) return false;
+        uint32_t end=i++;
+        if(end>start&&p[end-1u]=='\r') --end;
+        uint32_t len=end-start;const uint8_t *line=p+start;
+        if(!len) continue;
+        if(net_equal(line,len,"OK")) {ok=true;continue;}
+        if(net_equal(line,len,"AT+CIPCLOSE")||net_equal(line,len,"CLOSED")||net_equal(line,len,"WIFI DISCONNECT")) continue;
+        return false;
+    }
+    return ok;
+}
+int net_recover_close(void) {
+    // A bare ERROR on CIPCLOSE may mean already closed; verify independently.
+    if(verify_closed()) return NET_OK;
+    // Retry once in normal command mode. A clean close acknowledgement is
+    // sufficient; on ERROR or any ambiguous data, verify the socket state again.
+    const uint8_t *p;uint32_t n;
+    if(wifi_at("AT+CIPCLOSE",2000u,&p,&n)==WIFI_OK&&close_ack(p,n)) return NET_OK;
+    return verify_closed()?NET_OK:NET_ERR_STATE;
+}
+int net_recover(void) {
+    if(owner==NET_OWNER_TCP) return tcp_close();
+    if(owner==NET_OWNER_UDP) return udp_close();
+    return NET_OK;
 }

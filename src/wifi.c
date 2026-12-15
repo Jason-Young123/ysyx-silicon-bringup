@@ -485,7 +485,7 @@ wifi_status_t wifi_parse_link(const uint8_t *data, uint32_t length, wifi_link_t 
     return no_ap ? WIFI_OK : WIFI_PROTOCOL;
 }
 
-bool wifi_parse_ip(const uint8_t *data, uint32_t length, char ip[16]) {
+static bool parse_station_ip(const uint8_t *data, uint32_t length, char ip[16], bool allow_zero) {
     const uint8_t *end=data+length;
     ip[0]=0;
     for (const uint8_t *start=data; start<end;) {
@@ -504,14 +504,28 @@ bool wifi_parse_ip(const uint8_t *data, uint32_t length, char ip[16]) {
             if (n) nonzero=true;
             if (i<3u) ++q;
         }
-        if (!nonzero) return false;
+        if (!nonzero) return allow_zero; // valid 0.0.0.0; output stays empty
         for (uint32_t i=0;;++i) { ip[i]=tmp[i]; if (!tmp[i]) break; }
         return true;
     }
     return false;
 }
 
+bool wifi_parse_ip(const uint8_t *data, uint32_t length, char ip[16]) {
+    return parse_station_ip(data,length,ip,false);
+}
+
 #ifndef WIFI_HOST_TEST
+wifi_status_t wifi_station_ip_query(char ip[16]) {
+    if (!ip) return WIFI_PROTOCOL;
+    ip[0]=0;
+    if (!uart_initialized) wifi_init();
+    const uint8_t *p; uint32_t n;
+    debug_text("[WIFI] station IP query\r\n");
+    wifi_status_t status=wifi_at_impl("AT+CIFSR",2000u,&p,&n,true,true);
+    if (status!=WIFI_OK) return status;
+    return parse_station_ip(p,n,ip,true)?WIFI_OK:WIFI_PROTOCOL;
+}
 static void wipe(void *data, uint32_t n) {
     volatile uint8_t *p=(volatile uint8_t *)data;
     while (n--) *p++=0;

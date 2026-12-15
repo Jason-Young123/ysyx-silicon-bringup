@@ -19,4 +19,7 @@ int net_ping(const char *host, uint32_t *rtt_ms);
 int net_parse_ping(const uint8_t *data, uint32_t length, uint32_t *rtt_ms);
 bool net_valid_host(const char *host);
 bool net_busy(void); // True while a TCP/UDP socket owns the module.
+// At an app boundary, retry cleanup of a failed/abandoned socket.
+// Returns NET_ERR_STATE without sending AT if raw TX mode may still be active.
+int net_recover(void);
 #endif

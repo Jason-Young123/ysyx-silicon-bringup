@@ -147,8 +147,8 @@ static bool list_page(uint32_t selected, wifi_status_t status) {
         if (!ap_row(24u+i*ROW_H,entry(index),index==selected)) return false;
     }
     if (!count && !app_centered_text(48u,status==WIFI_OK?"NO NETWORKS":error_name(status),status==WIFI_OK?UI_MUTED:UI_ALERT,UI_BG)) return false;
-    return app_centered_text(104u,"K0 PREV K1 NEXT",UI_MUTED,UI_BG) &&
-           app_centered_text(116u,"BOTH OK / HOLD MENU",UI_ACCENT,UI_BG);
+    return ui_hint(104u,"K0 PREV K1 NEXT",UI_MUTED,UI_BG) &&
+           ui_hint(116u,"K0 + K1  SELECT / EXIT",UI_MUTED,UI_BG);
 }
 
 static bool list_frame(uint32_t selected,wifi_status_t status) {
@@ -190,8 +190,8 @@ static bool connection_frame(bool details) {
             !app_centered_text(49u,link.ip[0]?link.ip:"IP PENDING",UI_TEXT,UI_PANEL) ||
             !app_centered_text(62u,mac,UI_MUTED,UI_PANEL) || !app_centered_text(78u,signal,UI_MUTED,UI_PANEL)) return false;
     }
-    return app_centered_text(101u,details?"K0 STATUS K1 BACK":"K0 DETAILS K1 BACK",UI_MUTED,UI_BG) &&
-           app_centered_text(115u,"BOTH DISCONNECT",UI_ACCENT,UI_BG);
+    return ui_hint(101u,details?"K0 STATUS K1 BACK":"K0 DETAILS K1 BACK",UI_MUTED,UI_BG) &&
+           ui_hint(115u,"K0 + K1  DISCONNECT",UI_MUTED,UI_BG);
 }
 
 static const char *join_error(wifi_status_t status,uint8_t reason) {
@@ -287,8 +287,13 @@ void wifi_manager(void) {
     key_init(); seg_init();
     key_gesture_t g; key_gesture_reset(&g);
     if (net_busy()) {
-        if (lcd_clear(UI_BG) && ui_message_card("RESET ESP","SOCKET NOT CLOSED","ANY KEY: MENU",UI_ALERT)) (void)key_gesture_wait(&g,false);
-        return;
+        if(!wait_frame("RECOVERING","SOCKET")) return;
+        if(net_recover()!=NET_OK) {
+            if(lcd_clear(UI_BG)&&ui_message_card("POWER CYCLE ESP","SOCKET NOT CLOSED","ANY KEY: MENU",UI_ALERT)) {
+                key_gesture_reset(&g);(void)key_gesture_wait(&g,false);
+            }
+            return;
+        }
     }
     link=(wifi_link_t){0}; extra_link=false;
     if (!wait_frame("SCANNING","ESP-01S AT")) return;

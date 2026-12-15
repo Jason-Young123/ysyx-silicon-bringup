@@ -46,6 +46,9 @@ wifi_status_t wifi_at(const char *cmd, uint32_t timeout_ms, const uint8_t **resp
 wifi_status_t wifi_scan(wifi_scan_result_t *result);
 // Query the current association, and optionally the station IPv4 address.
 wifi_status_t wifi_link_query(wifi_link_t *link, bool with_ip);
+// Read station IPv4 independently of CWJAP metadata. WIFI_OK + empty ip
+// means an explicit 0.0.0.0; other statuses mean the state is unknown.
+wifi_status_t wifi_station_ip_query(char ip[16]);
 // Last verified association. Menu can refresh with a bounded read-only probe.
 bool wifi_link_cached(void);
 bool wifi_link_poll(void);

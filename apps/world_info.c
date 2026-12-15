@@ -10,6 +10,17 @@
 #include "key.h"
 #include "seg.h"
 #include <string.h>
+#ifndef WORLD_HOST_TEST
+#include "ecos/log.h"
+#define WORLD_LOG(...) ((void)ECOS_LOGI("WORLD", __VA_ARGS__))
+#define world_now mtime_read
+#define world_delay timer_delay_ms
+#else
+#define WORLD_LOG(...) ((void)0)
+extern uint32_t world_test_now(void);
+#define world_now world_test_now
+#define world_delay(ms) ((void)(ms))
+#endif
 
 #pragma GCC optimize ("Os")
 
@@ -29,15 +40,20 @@
 #define AIR_INTERVAL 1800u
 #define NTP_INTERVAL 1800u
 
+enum {LINK_UNKNOWN, LINK_NO_IP, LINK_READY};
+enum {DATA_HTTP_FAIL=1, DATA_INVALID, DATA_NEEDS_LOCATION, DATA_NOT_TRIED};
+
 typedef struct {
     char city[40],country[40],zone[64],forecast_date[11];
     int32_t lat,lon,offset,temp,high,low,humidity,code,wind,aqi,pm25,pm10;
     bool offset_valid,online,fault;
+    uint8_t link;
+    int result[4];
     uint32_t valid,stale,pending,next_link,next_loc,next_time,next_weather,next_air;
     datetime_clock_t clock;
 } world_state_t;
 static world_state_t w, visible;
-static bool batch_active;
+static bool batch_active,updating_screen;
 static char body[2048],path[320];
 static const char *const titles[]={"WORLD TIME","IP LOCATION","WEATHER","AIR QUALITY"};
 
@@ -58,10 +74,18 @@ static char *fixedout(char *p,int32_t n,uint32_t places) {
 static void coord_path(const char *prefix,const char *suffix) {
     char *p=stradd(path,prefix);p=fixedout(p,w.lat,4u);p=stradd(p,"&longitude=");p=fixedout(p,w.lon,4u);stradd(p,suffix);
 }
+static int last_result;
+static void mark_online(void) {w.online=true;w.link=LINK_READY;}
 static bool fetch(const char *host,const char *url,json_t *root) {
-    http_response_t response;
+    http_response_t response={0};
     int rc=http_get(host,80u,url,body,sizeof(body),&response);
-    return rc==NET_OK&&response.status_code==200u&&json_root(body,response.body_length,root);
+    WORLD_LOG("GET %s rc=%d HTTP=%u bytes=%u busy=%u",host,rc,(unsigned)response.status_code,(unsigned)response.body_length,(unsigned)net_busy());
+    if(rc!=NET_OK) {last_result=rc;return false;}
+    // A valid HTTP response is proof of network reachability even if the API errors.
+    mark_online();
+    if(response.status_code!=200u) {last_result=DATA_HTTP_FAIL;return false;}
+    last_result=DATA_INVALID;
+    return json_root(body,response.body_length,root);
 }
 static bool num(json_t obj,const char *key,uint32_t scale,int32_t min,int32_t max,int32_t *n) {
     json_t v;return json_get(obj,key,&v)&&json_fixed(v,scale,n)&&*n>=min&&*n<=max;
@@ -103,10 +127,20 @@ static bool get_air(void) {
     if((!w.offset_valid||(w.stale&V_WEATHER))&&num(r,"utc_offset_seconds",0,-64800,64800,&offset)) {w.offset=offset;w.offset_valid=true;}
     return true;
 }
-static bool check_link(void) {
-    if(net_busy()) return false;
-    if(!wifi_link_cached()&&wifi_prepare()!=WIFI_OK) return false;
-    wifi_link_t link;return wifi_link_query(&link,true)==WIFI_OK&&link.connected&&link.ip[0];
+static uint8_t check_link(void) {
+    // World Info needs IP reachability, not the SSID/BSSID/RSSI metadata.
+    // Probe twice on error; never interpret a damaged/missing reply as No AP.
+    char ip[16];
+    for(uint32_t i=0;i<2u;++i) {
+        wifi_status_t rc=wifi_station_ip_query(ip);
+        WORLD_LOG("IP probe %u status=%d address=%u",(unsigned)(i+1u),(int)rc,(unsigned)(ip[0]!=0));
+        if(rc==WIFI_OK) return ip[0]?LINK_READY:LINK_NO_IP;
+        if(!i) world_delay(100u);
+    }
+    // A failed read-only probe does not prove that the connection is down.
+    // Try the real HTTP/NTP transactions and let them establish reachability.
+    WORLD_LOG("IP probe inconclusive; trying HTTP/NTP");
+    return LINK_UNKNOWN;
 }
 // Require both a synchronized UTC timestamp and a validated offset for this
 // location. UTC+0 is a legitimate offset; unknown offset is never treated as 0.
@@ -128,7 +162,7 @@ static uint32_t local_minute(const world_state_t *s) {
 #define SCENE_MAX 48u
 enum {R_RECT,R_TEXT,R_ICON};
 enum {ALIGN_LEFT,ALIGN_CENTER,ALIGN_RIGHT};
-enum {FONT_NORMAL=1,FONT_LARGE=2,FONT_COMPACT=3};
+enum {FONT_NORMAL=1,FONT_LARGE=2,FONT_COMPACT=3,FONT_HINT=4};
 enum {I_WIFI,I_GLOBE,I_SUN,I_CLOUD,I_PARTLY,I_RAIN,I_SNOW};
 typedef struct {
     uint8_t type,x,y,w,h,style;
@@ -150,9 +184,9 @@ static void rounded(uint32_t x,uint32_t y,uint32_t width,uint32_t height,uint16_
     rect(x+2u,y,width-4u,height,fg);rect(x,y+2u,2u,height-4u,fg);rect(x+width-2u,y+2u,2u,height-4u,fg);
 }
 static void text_at(uint32_t x,uint32_t y,uint32_t width,const char *s,uint32_t style,uint32_t align,uint16_t fg) {
-    uint32_t n=0,used=0;
+    uint32_t n=0,used=0,space=style==FONT_HINT?ui_hint_space(s,width):6u;
     while(s[n]&&n<39u) {
-        uint32_t step=6u*style;
+        uint32_t step=style==FONT_HINT?(s[n]==' '?space:6u):6u*style;
         if(style==FONT_COMPACT) { (void)ui_caption_glyph(s[n],&step); ++step; }
         if(used+step-1u>width) break;
         used+=step;++n;
@@ -204,7 +238,9 @@ static void raster(const draw_cmd_t *c) {
         return;
     }
     uint32_t x=c->x,scale=c->style==FONT_LARGE?2u:1u;
+    uint32_t space=c->style==FONT_HINT?ui_hint_space(c->text,120u):6u;
     for(uint32_t i=0;c->text[i];++i) {
+        if(c->style==FONT_HINT&&c->text[i]==' ') {x+=space;continue;}
         uint32_t cols=5u,bits=0;
         if(c->style==FONT_COMPACT) bits=ui_caption_glyph(c->text[i],&cols);
         for(uint32_t col=0;col<cols;++col) {
@@ -261,10 +297,31 @@ static void empty_face(const char *message,const char *detail) {
     center(43u,message,FONT_NORMAL,UI_TEXT);
     if(detail) center(58u,detail,FONT_NORMAL,UI_MUTED);
 }
+static const char *issue(const world_state_t *s,uint32_t page) {
+    if(s->fault) return "RESTART BOARD";
+    if(s->link==LINK_NO_IP) return "NO STATION IP";
+    if(page==0&&s->clock.synced) {
+        if(!(s->valid&V_LOC)) return "LOCATION FAILED";
+        if(!s->offset_valid) return "TIMEZONE FAILED";
+    }
+    switch(s->result[page]) {
+        case NET_ERR_TIMEOUT: return "REQUEST TIMEOUT";
+        case NET_ERR_UART: return "UART FRAME ERROR";
+        case NET_ERR_AT: return "ESP AT ERROR";
+        case NET_ERR_PROTOCOL: return "PROTOCOL ERROR";
+        case NET_ERR_OVERFLOW: return "BUFFER OVERFLOW";
+        case NET_ERR_STATE: return "SOCKET ERROR";
+        case NET_ERR_UNSUPPORTED: return "HTTP UNSUPPORTED";
+        case DATA_HTTP_FAIL: return "HTTP STATUS ERROR";
+        case DATA_INVALID: return "INVALID DATA";
+        case DATA_NEEDS_LOCATION: return "LOCATION FAILED";
+        default: return s->online?"RETRY UPDATE":"LINK CHECK FAILED";
+    }
+}
 static void clock_face(const world_state_t *s) {
     datetime_t d;
     if(!get_local(s,&d)) {
-        empty_face(s->clock.synced?"TIMEZONE PENDING":"CLOCK NOT READY",s->online?"WAITING FOR DATA":"JOIN WIFI FIRST");return;
+        empty_face(s->clock.synced?"TIMEZONE PENDING":"CLOCK NOT READY",issue(s,0));return;
     }
     char hhmm[6]="00:00",date[20],city[40],zone[12]="UTC +00:00";
     two_digits(hhmm,d.hour);two_digits(hhmm+3,d.minute);
@@ -282,7 +339,7 @@ static void clock_face(const world_state_t *s) {
     center(76u,zone,FONT_NORMAL,UI_TEXT);
 }
 static void location_face(const world_state_t *s) {
-    if(!(s->valid&V_LOC)) {empty_face("NO LOCATION DATA",s->online?"RETRY LATER":"JOIN WIFI FIRST");return;}
+    if(!(s->valid&V_LOC)) {empty_face("NO LOCATION DATA",issue(s,1));return;}
     char country[40],v[24];upper(country,s->country,sizeof(country));
     icon(7,27,I_GLOBE,UI_ACCENT);
     text_at(28u,24u,94u,country,strlen(country)<=7u?FONT_LARGE:FONT_NORMAL,ALIGN_LEFT,UI_TEXT);
@@ -293,7 +350,7 @@ static void location_face(const world_state_t *s) {
     field(77u,"LON",v,UI_ACCENT);
 }
 static void weather_face(const world_state_t *s) {
-    if(!(s->valid&V_WEATHER)) {empty_face("NO WEATHER DATA",s->online?"RETRY LATER":"JOIN WIFI FIRST");return;}
+    if(!(s->valid&V_WEATHER)) {empty_face("NO WEATHER DATA",issue(s,2));return;}
     char v[32];char *p=decimal(v,s->temp);stradd(p,"\x7f""C");
     uint32_t textw=(uint32_t)strlen(v)*12u-1u,group=textw+20u,x=(128u-group)/2u;
     uint32_t i=s->code==0?I_SUN:s->code<=2?I_PARTLY:s->code<=48?I_CLOUD:(s->code>=71&&s->code<=77)||(s->code>=85&&s->code<=86)?I_SNOW:I_RAIN;
@@ -306,7 +363,7 @@ static void weather_face(const world_state_t *s) {
     p=decimal(v,s->wind);stradd(p," km/h");field(84u,"Wind",v,UI_TEXT);
 }
 static void air_face(const world_state_t *s) {
-    if(!(s->valid&V_AIR)) {empty_face("NO AIR DATA",s->online?"RETRY LATER":"JOIN WIFI FIRST");return;}
+    if(!(s->valid&V_AIR)) {empty_face("NO AIR DATA",issue(s,3));return;}
     int32_t a=s->aqi;
     static const uint16_t colors[]={LCD_RGB565(90,184,112),LCD_RGB565(220,191,76),LCD_RGB565(236,154,67),LCD_RGB565(220,86,83),LCD_RGB565(160,104,190),LCD_RGB565(132,57,82)};
     static const char *const category[]={"GOOD","MODERATE","SENSITIVE","UNHEALTHY","VERY UNHEALTHY","HAZARDOUS"};
@@ -327,35 +384,65 @@ static bool draw(uint32_t page,const char *message) {
     text_at(5u,5u,105u,titles[page],FONT_NORMAL,ALIGN_LEFT,UI_ACCENT);
     if(s->online) icon(109u,0u,I_WIFI,GREEN);
     rect(5u,18u,118u,1u,UI_LINE);
-    if(message) empty_face(message,0);
+    if(message) {
+        // Static loading card; no animation or intermediate draws during UART RX.
+        rounded(9u,34u,110u,40u,WORLD_CARD);
+        rect(17u,34u,94u,2u,UI_ACCENT);
+        center(45u,message,FONT_NORMAL,UI_ACCENT);
+        center(59u,"PLEASE WAIT",FONT_NORMAL,UI_MUTED);
+    }
     else if(page==0) clock_face(s);
     else if(page==1) location_face(s);
     else if(page==2) weather_face(s);
     else air_face(s);
     char indicator[]="1 / 4";indicator[0]=(char)('1'+page);
     bool stale=(s->stale&mask)||(page==0&&((s->stale&V_LOC)||((s->stale&V_WEATHER)&&(s->stale&V_AIR))));
-    if(page==3&&!stale&&!s->fault) center(95u,"4 / 4 - US AQI",FONT_NORMAL,UI_MUTED);
+    if(page==3&&!message&&!stale&&!s->fault) center(95u,"4 / 4 - US AQI",FONT_NORMAL,UI_MUTED);
     else {
         center(95u,indicator,FONT_NORMAL,UI_MUTED);
-        if(page==3) text_at(82u,95u,40u,"US AQI",FONT_NORMAL,ALIGN_RIGHT,UI_MUTED);
+        if(page==3&&!message) text_at(82u,95u,40u,"US AQI",FONT_NORMAL,ALIGN_RIGHT,UI_MUTED);
     }
-    if(s->fault) text_at(4u,95u,48u,"RESET",FONT_NORMAL,ALIGN_LEFT,UI_ALERT);
-    else if(stale) text_at(4u,95u,44u,"STALE",FONT_NORMAL,ALIGN_LEFT,AMBER);
+    if(!message&&s->fault) text_at(4u,95u,48u,"RESET",FONT_NORMAL,ALIGN_LEFT,UI_ALERT);
+    else if(!message&&stale) text_at(4u,95u,44u,"STALE",FONT_NORMAL,ALIGN_LEFT,AMBER);
     rect(5u,104u,118u,1u,UI_LINE);
-    center(107u,"K0 PREV  K1 NEXT",FONT_NORMAL,UI_MUTED);
-    center(118u,"BOTH (HOLD): UPDATE (MENU)",FONT_COMPACT,UI_TEXT);
+    center(107u,"K0 PREV  K1 NEXT",FONT_HINT,UI_MUTED);
+    center(118u,"K0 + K1  UPDATE / EXIT",FONT_HINT,UI_MUTED);
     return scene_present();
 }
 static void complete(uint32_t job,bool ok,uint32_t *due,uint32_t interval) {
     if(ok) {w.valid|=job;w.stale&=~job;} else w.stale|=job;
     *due=w.clock.elapsed+(ok?interval:RETRY);
 }
-static void refresh(void) {w.pending=J_LINK|ALL;batch_active=true;}
+static void refresh(void) {
+    WORLD_LOG("Refresh start");
+    w.fault=false;w.pending=J_LINK|ALL;batch_active=true;updating_screen=true;
+}
+static bool draw_current(uint32_t page) {
+    return draw(page,updating_screen?"UPDATING...":0);
+}
+static bool manual_refresh(uint32_t page) {
+    // A repeated chord during an explicit refresh must not restart the batch.
+    // If a background update is pending, promote it to a complete manual one.
+    if(updating_screen&&batch_active) return true;
+    refresh();
+    return draw_current(page);
+}
+static void socket_fault(void) {
+    int rc=net_recover();
+    WORLD_LOG("Socket cleanup rc=%d busy=%u",rc,(unsigned)net_busy());
+    datetime_update(&w.clock,world_now());
+    if(rc==NET_OK&&!net_busy()) {w.fault=false;return;}
+    // No proven close or raw command-mode synchronization: retain ownership.
+    // Do NOT clear the owner blindly or mark association as disconnected.
+    w.pending=0;w.fault=true;w.stale|=ALL;
+    WORLD_LOG("Socket still owned; reset board/ESP before retry");
+}
 // Only copy the working state when EVERY scheduled request has completed or
 // reached a terminal error. The former visible snapshot is never mutated by IO.
 static bool publish_if_ready(void) {
     if(!batch_active||w.pending) return false;
-    visible=w;batch_active=false;return true;
+    visible=w;batch_active=false;updating_screen=false;
+    WORLD_LOG("Refresh done link=%u valid=0x%x stale=0x%x fault=%u",(unsigned)w.link,(unsigned)w.valid,(unsigned)w.stale,(unsigned)w.fault);return true;
 }
 static void collect_due(void) {
     if(batch_active||net_busy()) return;
@@ -382,21 +469,33 @@ static void run_job(void) {
     uint32_t j=w.pending&J_LINK?J_LINK:w.pending&V_LOC?V_LOC:w.pending&V_TIME?V_TIME:w.pending&V_WEATHER?V_WEATHER:V_AIR;
     w.pending&=~j;
     if(j==J_LINK) {
-        w.online=check_link();datetime_update(&w.clock,mtime_read());w.next_link=w.clock.elapsed+RETRY;
-        if(!w.online) {w.stale|=ALL;w.pending=0;} else w.pending|=ALL;
-    } else if(w.online&&j==V_LOC) {
-        bool ok=get_location();datetime_update(&w.clock,mtime_read());complete(j,ok,&w.next_loc,3600u);
+        w.link=check_link();w.online=w.link==LINK_READY;datetime_update(&w.clock,world_now());w.next_link=w.clock.elapsed+RETRY;
+        if(w.link==LINK_NO_IP) {w.stale|=ALL;w.pending=0;} else w.pending|=ALL;
+    } else if(j==V_LOC) {
+        last_result=DATA_INVALID;bool ok=get_location();w.result[1]=ok?NET_OK:last_result;
+        WORLD_LOG("Location result=%d",w.result[1]);
+        datetime_update(&w.clock,world_now());complete(j,ok,&w.next_loc,3600u);
         if(ok) w.pending|=V_WEATHER|V_AIR;
-    } else if(w.online&&j==V_TIME) {
-        uint32_t utc;int rc=ntp_sync("ntp.aliyun.com",&utc);datetime_update(&w.clock,mtime_read());
-        if(rc!=NET_OK&&!net_busy()) {rc=ntp_sync("time.cloudflare.com",&utc);datetime_update(&w.clock,mtime_read());}
-        if(rc==NET_OK) datetime_set(&w.clock,utc,mtime_read());
+    } else if(j==V_TIME) {
+        uint32_t utc;int rc=ntp_sync("ntp.aliyun.com",&utc);
+        WORLD_LOG("NTP aliyun rc=%d busy=%u",rc,(unsigned)net_busy());
+        datetime_update(&w.clock,world_now());
+        if(rc!=NET_OK&&!net_busy()) {
+            rc=ntp_sync("time.cloudflare.com",&utc);
+            WORLD_LOG("NTP cloudflare rc=%d busy=%u",rc,(unsigned)net_busy());
+            datetime_update(&w.clock,world_now());
+        }
+        w.result[0]=rc;
+        if(rc==NET_OK) {mark_online();datetime_set(&w.clock,utc,world_now());}
         complete(j,rc==NET_OK,&w.next_time,NTP_INTERVAL);
     } else if(j==V_WEATHER||j==V_AIR) {
-        bool ok=w.online&&(w.valid&V_LOC)&&(j==V_WEATHER?get_weather():get_air());
-        datetime_update(&w.clock,mtime_read());complete(j,ok,j==V_WEATHER?&w.next_weather:&w.next_air,j==V_WEATHER?WEATHER_INTERVAL:AIR_INTERVAL);
+        last_result=DATA_NEEDS_LOCATION;
+        bool ok=(w.valid&V_LOC)&&(j==V_WEATHER?get_weather():get_air());
+        w.result[j==V_WEATHER?2:3]=ok?NET_OK:last_result;
+        WORLD_LOG("%s result=%d",j==V_WEATHER?"Weather":"Air",ok?NET_OK:last_result);
+        datetime_update(&w.clock,world_now());complete(j,ok,j==V_WEATHER?&w.next_weather:&w.next_air,j==V_WEATHER?WEATHER_INTERVAL:AIR_INTERVAL);
     }
-    if(net_busy()) {w.pending=0;w.online=false;w.fault=true;w.stale|=ALL;}
+    if(net_busy()) socket_fault();
 }
 static void show_seg(uint32_t minute) {
     if(minute==UINT32_MAX) seg_display_deci(10000u);
@@ -404,22 +503,23 @@ static void show_seg(uint32_t minute) {
 }
 void world_info(void) {
     memset(&w,0,sizeof(w));memset(&visible,0,sizeof(visible));previous.n=0;
+    for(uint32_t i=0;i<4u;++i) w.result[i]=DATA_NOT_TRIED;
     datetime_init(&w.clock,mtime_read());refresh();
     key_gesture_t keys;key_init();key_gesture_reset(&keys);seg_display_deci(10000u);
     uint32_t page=0,minute=UINT32_MAX,checked_utc=UINT32_MAX;
-    bool first=true;
-    if(!draw(page,"UPDATING...")) return;
+    if(!draw_current(page)) return;
     for(;;) {
         datetime_update(&w.clock,mtime_read());
         uint8_t raw=key_read_all();key_action_t action=key_gesture_step(&keys,raw,mtime_read(),false);
         if(action==KG_BOTH_LONG) {seg_display_deci(10000u);return;}
         if(action==KG_K0||action==KG_K1) {
             page=(page+(action==KG_K0?3u:1u))&3u;
-            if(!draw(page,first?"UPDATING...":0)) return;
+            if(!draw_current(page)) return;
         }
-        if(action==KG_BOTH&&!batch_active&&!net_busy()) refresh();
-        // No display or segment writes between jobs. Page changes initiated by
-        // the user can still display the last committed snapshot.
+        if(action==KG_BOTH&&!manual_refresh(page)) return; // show feedback before running any network job
+        // No automatic display/segment writes between jobs. Manual refresh keeps
+        // its loading card, background refresh keeps the last committed snapshot.
+        // Explicit page changes can redraw the corresponding view.
         if(!batch_active) {
             visible.clock=w.clock;
             if(checked_utc!=w.clock.utc) {
@@ -429,11 +529,11 @@ void world_info(void) {
             collect_due();
         }
         if(!raw&&!keys.stable&&batch_active&&w.pending) {
-            if(net_busy()) {w.pending=0;w.online=false;w.fault=true;w.stale|=ALL;}
+            if(net_busy()) socket_fault();
             else run_job();
         }
         if(publish_if_ready()) {
-            first=false;checked_utc=w.clock.utc;uint32_t current=local_minute(&visible);
+            checked_utc=w.clock.utc;uint32_t current=local_minute(&visible);
             if(current!=minute) {minute=current;show_seg(minute);}
             if(!draw(page,0)) return;
         }

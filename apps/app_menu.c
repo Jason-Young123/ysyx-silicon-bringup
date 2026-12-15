@@ -189,6 +189,33 @@ bool ui_text(uint32_t x, uint32_t y, uint32_t w, const char *str, uint16_t fg, u
     return lcd_draw_rect(y, LCD_HEIGHT - x - w, TEXT_H, w, pixels);
 }
 
+// Preserve the regular 5x7 glyphs in every control hint. Only spaces shrink
+// if the whole line exceeds its available width.
+uint32_t ui_hint_space(const char *s, uint32_t width) {
+    uint32_t chars=0,spaces=0;
+    for(;*s;++s) {++chars;spaces+=*s==' ';}
+    if(chars*6u<=width) return 6u;
+    return spaces?3u:6u;
+}
+bool ui_hint(uint32_t y, const char *s, uint16_t fg, uint16_t bg) {
+    uint32_t space=ui_hint_space(s,TEXT_W),used=0;
+    for(const char *p=s;*p;++p) used+=*p==' '?space:6u;
+    if(used>TEXT_W||y+TEXT_H>LCD_HEIGHT) return false;
+    if(space==6u) return ui_text(4u,y,TEXT_W,s,fg,bg,true);
+    for(uint32_t i=0;i<TEXT_W*5u;++i) pixels[i]=LCD_PACK(bg,bg);
+    uint32_t left=(TEXT_W-used)>>1;
+    for(;*s;++s) {
+        if(*s==' ') {left+=space;continue;}
+        for(uint32_t col=0;col<5u;++col) {
+            uint32_t b=(uint32_t)glyph_col(*s,col)<<1;
+            uint32_t *dst=pixels+(TEXT_W-1u-left-col)*5u;
+            for(uint32_t bit=0;bit<TEXT_H;bit+=2u) dst[bit>>1]=LCD_PACK((b&(1u<<bit))?fg:bg,(b&(2u<<bit))?fg:bg);
+        }
+        left+=6u;
+    }
+    return lcd_draw_rect(y,LCD_HEIGHT-4u-TEXT_W,TEXT_H,TEXT_W,pixels);
+}
+
 bool app_centered_text(uint32_t y, const char *str, uint16_t fg, uint16_t bg) {
     return ui_text(4u, y, TEXT_W, str, fg, bg, true);
 }
@@ -314,8 +341,8 @@ static bool menu_frame(uint32_t top, uint32_t selected) {
            app_centered_text(1u, "YSYX / APPS", UI_TEXT, UI_BG) &&
            menu_wifi_icon(wifi_link_cached()) &&
            menu_page(top, selected, UINT32_MAX) &&
-           app_centered_text(108u, "K0 PREV  K1 NEXT", UI_MUTED, UI_BG) &&
-           app_centered_text(118u, "BOTH OPEN", UI_ACCENT, UI_BG);
+           ui_hint(108u, "K0 PREV   K1 NEXT", UI_MUTED, UI_BG) &&
+           ui_hint(118u, "K0 + K1  ENTER", UI_MUTED, UI_BG);
 }
 
 /******************************* Key gestures *******************************/

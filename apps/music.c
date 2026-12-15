@@ -98,42 +98,133 @@ static const uint8_t minuet[] = {
 };
 
 typedef struct {
-    const char *name;
+    const char *name, *composer;
     const uint8_t *notes;
     uint32_t unit_ms;
 } MusicTrack;
 
 static const MusicTrack tracks[] = {
-    {"Canon in C", canon, 250u},
-    {"Fur Elise", elise, 160u},
-    {"Turkish March", turkish, 130u},
-    {"Minuet in G", minuet, 260u}
+    {"Canon in C", "Pachelbel", canon, 250u},
+    {"Fur Elise", "Beethoven", elise, 160u},
+    {"Turkish March", "Mozart", turkish, 130u},
+    {"Minuet in G", "Petzold", minuet, 260u}
 };
 #define MUSIC_COUNT (sizeof(tracks) / sizeof(tracks[0]))
 #define MUSIC_POLL_MS 5u
 #define MUSIC_GAP_MS  20u
 
-/******************************* Screen and track number *******************************/
-// Logical coordinates match the menu's rotated LCD.
-static bool music_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
-    return lcd_fill_rect(y, LCD_HEIGHT - x - w, h, w, LCD_CYAN);
+/******************************* Music player UI *******************************/
+#define ART_SIZE 36u
+#define MELODY_W 112u
+#define MELODY_H 22u
+
+// One small packed RGB565 transfer buffer, reused by cover and melody.
+// All LCD work happens outside music_play()/music_wait(), never on the note path.
+static uint32_t music_pixels[MELODY_W*MELODY_H/2u];
+_Static_assert(ART_SIZE*ART_SIZE<=MELODY_W*MELODY_H,"Cover fits shared buffer");
+
+static const struct {uint16_t accent,sleeve,groove;} music_colors[]={
+    {UI_ACCENT,LCD_RGB565(30,74,73),LCD_RGB565(79,119,117)},
+    {LCD_RGB565(196,166,249),LCD_RGB565(65,47,100),LCD_RGB565(113,94,151)},
+    {LCD_RGB565(255,193,91),LCD_RGB565(105,69,32),LCD_RGB565(157,117,68)},
+    {LCD_RGB565(120,178,255),LCD_RGB565(36,64,109),LCD_RGB565(79,110,160)}
+};
+
+// Original 36x36 vinyl artwork: 2-bit indices, LCD physical pixel order.
+static const uint8_t record_art[ART_SIZE*ART_SIZE/4u]={
+    0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,
+    0x00u,0x00u,0x00u,0x00u,0x00u,0x15u,0x55u,0x54u,0x00u,0x00u,0x00u,0x00u,0x00u,0x01u,0x55u,0x55u,
+    0x55u,0x40u,0x00u,0x00u,0x00u,0x00u,0x15u,0x5Au,0xAAu,0xA5u,0x54u,0x00u,0x00u,0x00u,0x00u,0x56u,
+    0xA9u,0x55u,0x6Au,0x95u,0x00u,0x00u,0x00u,0x05u,0x5Au,0x55u,0x55u,0x55u,0xA5u,0x50u,0x00u,0x00u,
+    0x05u,0x69u,0x5Au,0xAAu,0xA5u,0x69u,0x50u,0x00u,0x00u,0x15u,0x95u,0xA9u,0x55u,0x6Au,0x56u,0x54u,
+    0x00u,0x00u,0x56u,0x56u,0x95u,0x55u,0x56u,0x95u,0x95u,0x00u,0x00u,0x5Au,0x59u,0x56u,0xAAu,0x95u,
+    0x65u,0xA5u,0x00u,0x01u,0x69u,0x65u,0x69u,0x55u,0x69u,0x59u,0x69u,0x40u,0x01u,0x65u,0xA5u,0xA5u,
+    0xFFu,0x5Au,0x5Au,0x59u,0x40u,0x05u,0x65u,0x96u,0x9Fu,0xFFu,0xF6u,0x96u,0x59u,0x50u,0x05u,0xA6u,
+    0x96u,0x7Fu,0xFFu,0xFDu,0x96u,0x9Au,0x50u,0x05u,0x96u,0x59u,0x7Fu,0xFFu,0xFDu,0x65u,0x96u,0x50u,
+    0x06u,0x96u,0x59u,0xFFu,0xFFu,0xFFu,0x65u,0x96u,0x50u,0x06u,0x96u,0x59u,0xFFu,0xD7u,0xFFu,0x65u,
+    0x96u,0x50u,0x05u,0xA6u,0x59u,0xFFu,0xD7u,0xFFu,0x65u,0x96u,0x50u,0x05u,0xAAu,0x59u,0xFFu,0xFFu,
+    0xFFu,0x65u,0x96u,0x50u,0x05u,0x9Au,0x59u,0x7Fu,0xFFu,0xFDu,0x65u,0x96u,0x50u,0x05u,0xA6u,0x96u,
+    0x7Fu,0xFFu,0xFDu,0x96u,0x9Au,0x50u,0x05u,0x65u,0xA6u,0x9Fu,0xFFu,0xF6u,0x96u,0x59u,0x50u,0x01u,
+    0x65u,0xA9u,0xA5u,0xFFu,0x5Au,0x5Au,0x59u,0x40u,0x01u,0x69u,0x6Au,0x69u,0x55u,0x69u,0x59u,0x69u,
+    0x40u,0x00u,0x5Au,0x5Au,0x96u,0xAAu,0x95u,0x65u,0xA5u,0x00u,0x00u,0x56u,0x56u,0xA5u,0x55u,0x56u,
+    0x95u,0x95u,0x00u,0x00u,0x15u,0x95u,0xA9u,0x55u,0x6Au,0x56u,0x54u,0x00u,0x00u,0x05u,0x69u,0x5Au,
+    0xAAu,0xA5u,0x69u,0x50u,0x00u,0x00u,0x05u,0x5Au,0x56u,0x95u,0x55u,0xA5u,0x50u,0x00u,0x00u,0x00u,
+    0x56u,0xA9u,0xA5u,0x6Au,0x95u,0x00u,0x00u,0x00u,0x00u,0x15u,0x5Au,0xAAu,0xA5u,0x54u,0x00u,0x00u,
+    0x00u,0x00u,0x01u,0x55u,0x5Au,0x55u,0x40u,0x00u,0x00u,0x00u,0x00u,0x00u,0x15u,0x55u,0x54u,0x00u,
+    0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,0x00u,
+    0x00u,0x00u,0x00u,0x00u,
+};
+static bool music_cover(uint32_t track) {
+    const uint16_t palette[]={music_colors[track].sleeve,LCD_RGB565(12,16,24),music_colors[track].groove,music_colors[track].accent};
+    for(uint32_t i=0;i<sizeof(record_art);++i) {
+        uint8_t v=record_art[i];
+        music_pixels[i*2u]=LCD_PACK(palette[v>>6],palette[(v>>4)&3u]);
+        music_pixels[i*2u+1u]=LCD_PACK(palette[(v>>2)&3u],palette[v&3u]);
+    }
+    return lcd_draw_rect(23u,LCD_HEIGHT-7u-ART_SIZE,ART_SIZE,ART_SIZE,music_pixels);
 }
 
-static bool music_icon(void) {
-    // Eighth note, centered, built from rectangles without a framebuffer.
-    return music_rect(62u, 40u, 6u, 40u) &&
-           music_rect(68u, 40u, 8u, 6u) &&
-           music_rect(72u, 46u, 8u, 6u) &&
-           music_rect(76u, 52u, 6u, 10u) &&
-           music_rect(72u, 62u, 6u, 6u) &&
-           music_rect(50u, 74u, 18u, 14u) &&
-           music_rect(46u, 77u, 26u, 8u);
+static uint32_t music_units(const MusicTrack *t) {
+    uint32_t units=0;
+    for(const uint8_t *p=t->notes;*p!=END;++p) units+=(*p>>5)+1u;
+    return units;
 }
-
+static bool music_melody(uint32_t track,uint32_t total) {
+    // Time-normalized pitch contour from actual encoded notes, not a fake audio
+    // spectrum. Expand into a bounded column table in the cold UI path.
+    const uint8_t *p=tracks[track].notes;
+    uint8_t pitch[MELODY_W],event=*p++;
+    uint32_t end=(event>>5)+1u,lo=UINT32_MAX,hi=0u;
+    for(uint32_t x=0;x<MELODY_W;++x) {
+        uint32_t t=(x*total)/MELODY_W;
+        while(t>=end&&*p!=END) {event=*p++;end+=(event>>5)+1u;}
+        uint32_t code=event&31u;
+        // Pitch codes B3..C6 are sequential semitones; A3 is special.
+        uint32_t n=code==R?0u:code==A3?1u:code+2u;
+        if(n) {
+            if(n<lo) lo=n;
+            if(n>hi) hi=n;
+        }
+        pitch[x]=(uint8_t)n;
+    }
+    uint16_t accent=music_colors[track].accent,base=UI_FIELD,grid=LCD_RGB565(34,49,67);
+    uint32_t idx=0,range=hi>lo?hi-lo:1u;
+    for(uint32_t x=MELODY_W;x;--x) {
+        uint32_t n=pitch[x-1u],top=n?2u+(hi-n)*17u/range:MELODY_H;
+        for(uint32_t y=0;y<MELODY_H;y+=2u) {
+            uint16_t a=(y==5u||y==11u||y==17u)?grid:base;
+            uint16_t b=(y+1u==5u||y+1u==11u||y+1u==17u)?grid:base;
+            if(n&&y>=top&&y<top+2u) a=accent;
+            if(n&&y+1u>=top&&y+1u<top+2u) b=accent;
+            music_pixels[idx++]=LCD_PACK(a,b);
+        }
+    }
+    return lcd_draw_rect(78u,LCD_HEIGHT-8u-MELODY_W,MELODY_H,MELODY_W,music_pixels);
+}
+static bool music_frame(void) {
+    return lcd_clear(UI_BG)&&ui_text(5u,2u,84u,"MUSIC PLAYER",UI_ACCENT,UI_BG,false)&&
+           ui_text(96u,2u,28u,"LOOP",UI_MUTED,UI_BG,true)&&ui_fill(5u,15u,118u,1u,UI_LINE)&&
+           ui_fill(4u,19u,120u,43u,UI_PANEL)&&ui_fill(4u,66u,120u,37u,UI_PANEL)&&
+           ui_text(8u,67u,54u,"MELODY",UI_MUTED,UI_PANEL,false)&&
+           ui_hint(116u,"K0 NEXT | K1 EXIT",UI_MUTED,UI_BG);
+}
 static bool music_label(uint32_t track) {
+    const MusicTrack *t=&tracks[track];
+    uint16_t accent=music_colors[track].accent;
+    uint32_t total=music_units(t),seconds=(total*t->unit_ms+500u)/1000u;
+    char id[]="C01 / 04",duration[]="00:00";
+    id[2]=(char)('1'+track);
+    duration[0]=(char)('0'+(seconds/600u)%10u);duration[1]=(char)('0'+(seconds/60u)%10u);
+    duration[3]=(char)('0'+seconds/10u%6u);duration[4]=(char)('0'+seconds%10u);
     // DIGIT_0 is physically the rightmost (least significant) digit.
     seg_write_char(SEG_DIGIT_0, (char)('1' + track));
-    return app_centered_text(96u, tracks[track].name, LCD_WHITE, LCD_BLACK);
+    if(!music_cover(track)||!ui_text(46u,21u,78u,id,accent,UI_PANEL,false)||
+       !ui_text(46u,34u,78u,t->name,UI_TEXT,UI_PANEL,false)||
+       !ui_text(46u,47u,78u,t->composer,UI_MUTED,UI_PANEL,false)||
+       !ui_text(86u,67u,34u,duration,UI_TEXT,UI_PANEL,true)||!music_melody(track,total)) return false;
+    for(uint32_t i=0;i<MUSIC_COUNT;++i)
+        if(!ui_fill(38u+i*14u,107u,10u,3u,i==track?accent:UI_LINE)) return false;
+    return true;
 }
 
 /******************************* Interruptible note timing *******************************/
@@ -199,7 +290,7 @@ void music(void) {
     buzzer_init();
     MusicKeys keys = {mtime_read(), 0u, 0u, 0u};
 
-    if (!music_icon() || !music_label(track)) goto done;
+    if (!music_frame() || !music_label(track)) goto done;
     for (;;) {
         uint8_t action = music_play(&keys, &tracks[track]);
         if (!action) continue; // Repeat the same track after its 2-second rest.
@@ -210,7 +301,7 @@ void music(void) {
     }
 
     buzzer_deinit();
-    (void)ui_message_card("MUSIC OVER", "MUSIC PLAYER", "K0 REPLAY K1 MENU", UI_ACCENT);
+    if(lcd_clear(UI_BG)) (void)ui_message_card("MUSIC OVER", "MUSIC PLAYER", "K0 REPLAY K1 MENU", UI_ACCENT);
     return; // app_menu() handles replay or menu.
 
 done:
