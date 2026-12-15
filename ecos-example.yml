@@ -15,6 +15,7 @@ sources:
   - src/wifi.c
   - src/net_common.c
   - src/tcp.c
+  - src/smtp.c
   - src/udp.c
   - src/json.c
   - src/datetime.c
@@ -46,6 +47,7 @@ sources:
   - apps/wifi_manager.c
   - apps/net_test.c
   - apps/world_info.c
+  - apps/email.c
 components:
   - driver-timer
   - driver-gpio

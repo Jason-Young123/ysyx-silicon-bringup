@@ -39,7 +39,7 @@ static wifi_status_t manager_terminal(const uint8_t *p, uint32_t n) {
 }
 
 static uint8_t captured[RX_CAP];
-static bool uart_initialized, cached_connected;
+static bool uart_initialized, cached_connected, modern_at;
 static uint8_t poll_failures;
 bool wifi_link_cached(void) { return cached_connected; }
 static volatile uint32_t soft_ticks = (MTIME_HZ + WIFI_BAUD / 2u) / WIFI_BAUD;
@@ -279,6 +279,10 @@ wifi_status_t wifi_prepare(void) {
         status = wifi_at("AT", 1200u, 0, 0);
     }
     if (status != WIFI_OK) return status;
+    // ESP-AT 2.x removed *_CUR; disable persistence before using its setters.
+    status=wifi_at("AT+SYSSTORE=0",1200u,0,0);
+    if (status!=WIFI_OK && status!=WIFI_AT_ERROR) return status;
+    modern_at=status==WIFI_OK;
     const uint8_t *p; uint32_t n;
     debug_text("[WIFI] CWMODE query\r\n");
     status = wifi_at("AT+CWMODE?", 1200u, &p, &n);
@@ -287,9 +291,9 @@ wifi_status_t wifi_prepare(void) {
         if (p[i] != '+' || p[i+1] != 'C' || p[i+2] != 'W' || p[i+3] != 'M' || p[i+4] != 'O' || p[i+5] != 'D' || p[i+6] != 'E' || p[i+7] != ':') continue;
         // Preserve existing Station/AP configuration; enable Station only if absent.
         if (p[i+8] == '1' || p[i+8] == '3') return WIFI_OK;
-        if (p[i+8] == '2') {
+        if (p[i+8] == '2' || p[i+8] == '0') {
             debug_text("[WIFI] enable STA\r\n");
-            status = wifi_at("AT+CWMODE_CUR=3", 2000u, 0, 0);
+            status = wifi_at(modern_at?"AT+CWMODE=1,0":"AT+CWMODE_CUR=3", 2000u, 0, 0);
             return status == WIFI_OK ? WIFI_OK : status;
         }
     }
@@ -358,10 +362,12 @@ static bool parse_ap(const uint8_t *p, const uint8_t *end, wifi_ap_t *ap) {
         !take(&p, end, ',') || !number(&p, end, &rssi) || rssi < -127 || rssi > 0 ||
         !take(&p, end, ',') || !quoted(&p, end, mac, sizeof(mac)) ||
         !take(&p, end, ',') || !number(&p, end, &ch) || ch < 1 || ch > 14) return false;
-    // Old ESP AT returns two optional RF calibration fields.
-    if (take(&p, end, ',')) {
-        if (!number(&p, end, &unused) || !take(&p, end, ',') || !number(&p, end, &unused)) return false;
+    // Accept legacy 5/7 fields and ESP-AT 2.x 11 fields.
+    uint32_t extra=0;
+    while (take(&p,end,',')) {
+        if (++extra>6u || !number(&p,end,&unused)) return false;
     }
+    if (extra!=0u && extra!=2u && extra!=6u) return false;
     if (!take(&p, end, ')') || p != end) return false;
     if (!parse_mac(mac,ap->bssid)) return false;
     ap->auth = (uint8_t)auth; ap->rssi = (int8_t)rssi; ap->channel = (uint8_t)ch;
@@ -401,7 +407,13 @@ void wifi_parse_scan(const uint8_t *data, uint32_t length, wifi_scan_result_t *r
 #ifndef WIFI_HOST_TEST
 wifi_status_t wifi_scan(wifi_scan_result_t *result) {
     if (!result) return WIFI_PROTOCOL;
+    result->count=result->total=result->invalid=0;
     const uint8_t *data; uint32_t length;
+    // Short scan records reduce software-UART traffic with ESP-AT 2.x.
+    if (modern_at) {
+        wifi_status_t opt=wifi_at("AT+CWLAPOPT=0,31",1500u,0,0);
+        if (opt!=WIFI_OK && opt!=WIFI_AT_ERROR) return opt;
+    }
     debug_text("[WIFI] CWLAP scan\r\n");
     wifi_status_t status = wifi_at("AT+CWLAP", 15000u, &data, &length);
     wifi_parse_scan(data, length, result);
@@ -432,13 +444,13 @@ static bool put_arg(char **p, const char *end, const char *s, uint32_t max, bool
     return put_char(p,end,'"');
 }
 
-bool wifi_join_command(char *out, uint32_t cap, const wifi_ap_t *ap, const char *password) {
+static bool join_command(char *out, uint32_t cap, const wifi_ap_t *ap, const char *password, bool modern) {
     if (!out || !cap) return false;
     out[0]=0;
     if (!ap || !password || !ap->ssid[0]) return false;
     char *p=out; const char *end=out+cap-1u;
     static const char hex[]="0123456789abcdef";
-    if (!put_text(&p,end,"AT+CWJAP_CUR=") || !put_arg(&p,end,ap->ssid,WIFI_SSID_MAX,false) ||
+    if (!put_text(&p,end,modern?"AT+CWJAP=":"AT+CWJAP_CUR=") || !put_arg(&p,end,ap->ssid,WIFI_SSID_MAX,false) ||
         !put_char(&p,end,',') || !put_arg(&p,end,password,WIFI_PASSWORD_MAX,true) ||
         !put_text(&p,end,",\"")) goto fail;
     for (uint32_t i=0; i<6u; ++i) {
@@ -453,6 +465,13 @@ fail:
     return false;
 }
 
+bool wifi_join_command(char *out, uint32_t cap, const wifi_ap_t *ap, const char *password) {
+    return join_command(out,cap,ap,password,false);
+}
+bool wifi_join_command_modern(char *out, uint32_t cap, const wifi_ap_t *ap, const char *password) {
+    return join_command(out,cap,ap,password,true);
+}
+
 static bool prefix(const uint8_t **p, const uint8_t *end, const char *s) {
     const uint8_t *q=*p;
     while (*s) if (q==end || *q++!=(uint8_t)*s++) return false;
@@ -465,7 +484,7 @@ static const uint8_t *line_end(const uint8_t *p, const uint8_t *end) {
 
 wifi_status_t wifi_parse_link(const uint8_t *data, uint32_t length, wifi_link_t *link) {
     *link=(wifi_link_t){0};
-    bool no_ap=false;
+    bool no_ap=false, only_ok=true;
     const uint8_t *end=data+length;
     for (const uint8_t *start=data; start<end;) {
         const uint8_t *e=line_end(start,end);
@@ -473,16 +492,22 @@ wifi_status_t wifi_parse_link(const uint8_t *data, uint32_t length, wifi_link_t 
         const uint8_t *p=start; start=e+1;
         if (e>p && e[-1]=='\r') --e;
         if (prefix(&p,e,"No AP") && p==e) { no_ap=true; continue; }
-        if (!prefix(&p,e,"+CWJAP_CUR:") && !prefix(&p,e,"+CWJAP:")) continue;
+        if (!prefix(&p,e,"+CWJAP_CUR:") && !prefix(&p,e,"+CWJAP:")) {
+            if (p!=e && !(prefix(&p,e,"OK") && p==e) && !(prefix(&p,e,"AT+CWJAP?") && p==e)) only_ok=false;
+            continue;
+        }
         if (prefix(&p,e,"No AP") && p==e) { no_ap=true; continue; }
         char mac[18]; int32_t ch,rssi;
         if (!quoted(&p,e,link->ssid,sizeof(link->ssid)) || !take(&p,e,',') ||
             !quoted(&p,e,mac,sizeof(mac)) || !parse_mac(mac,link->bssid) ||
             !take(&p,e,',') || !number(&p,e,&ch) || ch<1 || ch>14 ||
-            !take(&p,e,',') || !number(&p,e,&rssi) || rssi<-127 || rssi>0 || p!=e) return WIFI_PROTOCOL;
+            !take(&p,e,',') || !number(&p,e,&rssi) || rssi<-127 || rssi>0) return WIFI_PROTOCOL;
+        uint32_t extra=0; int32_t unused;
+        while (take(&p,e,',')) if (++extra>5u || !number(&p,e,&unused)) return WIFI_PROTOCOL;
+        if (p!=e || (extra!=0u && extra!=5u)) return WIFI_PROTOCOL;
         link->channel=(uint8_t)ch; link->rssi=(int8_t)rssi; link->connected=true; return WIFI_OK;
     }
-    return no_ap ? WIFI_OK : WIFI_PROTOCOL;
+    return no_ap || (only_ok && wifi_text_terminal(data,length)==WIFI_OK) ? WIFI_OK : WIFI_PROTOCOL;
 }
 
 static bool parse_station_ip(const uint8_t *data, uint32_t length, char ip[16], bool allow_zero) {
@@ -536,8 +561,8 @@ static wifi_status_t wifi_link_query_impl(wifi_link_t *link, bool with_ip) {
     *link=(wifi_link_t){0};
     const uint8_t *p; uint32_t n;
     debug_text("[WIFI] CWJAP query\r\n");
-    wifi_status_t status=wifi_at_impl("AT+CWJAP_CUR?",2000u,&p,&n,true,true);
-    if (status==WIFI_AT_ERROR) {
+    wifi_status_t status=wifi_at_impl(modern_at?"AT+CWJAP?":"AT+CWJAP_CUR?",2000u,&p,&n,true,true);
+    if (status==WIFI_AT_ERROR && !modern_at) {
         if (wifi_parse_link(p,n,link)==WIFI_OK && !link->connected) return WIFI_OK;
         // Older firmware may only expose the legacy read-only query.
         status=wifi_at_impl("AT+CWJAP?",2000u,&p,&n,true,true);
@@ -569,7 +594,9 @@ bool wifi_link_poll(void) {
     if (!uart_initialized) wifi_init();
     const uint8_t *p; uint32_t n;
     wifi_link_t state;
-    wifi_status_t status=wifi_at_impl("AT+CWJAP_CUR?",400u,&p,&n,true,true);
+    wifi_status_t status=wifi_at_impl(modern_at?"AT+CWJAP?":"AT+CWJAP_CUR?",600u,&p,&n,true,true);
+    if (status==WIFI_AT_ERROR && !modern_at && wifi_parse_link(p,n,&state)!=WIFI_OK)
+        status=wifi_at_impl("AT+CWJAP?",600u,&p,&n,true,true);
     bool valid=(status==WIFI_OK || status==WIFI_AT_ERROR) && wifi_parse_link(p,n,&state)==WIFI_OK;
     if (valid) { cached_connected=state.connected; poll_failures=0; }
     else if (poll_failures<2u && ++poll_failures==2u) cached_connected=false;
@@ -580,7 +607,11 @@ wifi_status_t wifi_join(const wifi_ap_t *ap, const char *password, uint8_t *reas
     // 32+64 doubled for escaped arguments plus syntax/BSSID, <256 bytes.
     char cmd[256];
     if (reason) *reason=0;
-    if (!wifi_join_command(cmd,sizeof(cmd),ap,password)) { wipe(cmd,sizeof(cmd)); return WIFI_PROTOCOL; }
+    if (modern_at) {
+        wifi_status_t store=wifi_at("AT+SYSSTORE=0",1200u,0,0);
+        if (store!=WIFI_OK) return store;
+    }
+    if (!join_command(cmd,sizeof(cmd),ap,password,modern_at)) { wipe(cmd,sizeof(cmd)); return WIFI_PROTOCOL; }
     // No command or response hex logging for credentials, even if echo is enabled.
     debug_text("[WIFI] CWJAP connect\r\n");
     const uint8_t *p; uint32_t n;

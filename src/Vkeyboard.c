@@ -119,7 +119,7 @@ static void clear_buf(char *buf, uint32_t cap) {
     while (cap--) *p++ = 0;
 }
 
-vkeyboard_result_t vkeyboard_read(const char *title, char *buf, uint32_t cap, uint32_t min_chars, bool masked) {
+static vkeyboard_result_t read_impl(const char *title, char *buf, uint32_t cap, uint32_t min_chars, bool masked, bool reveal_last) {
     if (!buf || !cap || min_chars >= cap) return VKEYBOARD_CANCEL;
     uint32_t n = 0;
     while (n+1u < cap && buf[n]) ++n;
@@ -163,7 +163,7 @@ vkeyboard_result_t vkeyboard_read(const char *title, char *buf, uint32_t cap, ui
             reveal = false;
         } else if (n+1u < cap) {
             buf[n++] = pos == 38u ? ' ' : keyboard_chars(mode)[pos]; buf[n] = 0;
-            reveal = masked; reveal_until = mtime_read() + 700u*TICKS_PER_MS;
+            reveal = masked && reveal_last; reveal_until = mtime_read() + 700u*TICKS_PER_MS;
         } else {
             full_error = true;
             if (!ui_text(4u,113u,120u,"INPUT FULL",UI_ALERT,UI_BG,true)) goto error;
@@ -177,5 +177,11 @@ vkeyboard_result_t vkeyboard_read(const char *title, char *buf, uint32_t cap, ui
     }
 error:
     clear_buf(buf,cap); key_gesture_reset(&g); return VKEYBOARD_DRAW_ERROR;
+}
+vkeyboard_result_t vkeyboard_read(const char *title,char *buf,uint32_t cap,uint32_t min_chars,bool masked) {
+    return read_impl(title,buf,cap,min_chars,masked,true);
+}
+vkeyboard_result_t vkeyboard_read_secret(const char *title,char *buf,uint32_t cap,uint32_t min_chars) {
+    return read_impl(title,buf,cap,min_chars,true,false);
 }
 #endif // KEY_GESTURE_HOST_TEST

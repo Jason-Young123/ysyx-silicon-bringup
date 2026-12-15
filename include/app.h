@@ -57,6 +57,9 @@ void net_test(void);
 // world_info.c
 void world_info(void);
 
+// email.c
+void email_app(void);
+
 // Legacy UART1 diagnostic
 void wifi_receive(void);
 

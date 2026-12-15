@@ -52,7 +52,7 @@ wifi_status_t wifi_station_ip_query(char ip[16]);
 // Last verified association. Menu can refresh with a bounded read-only probe.
 bool wifi_link_cached(void);
 bool wifi_link_poll(void);
-// RAM-only AT+CWJAP_CUR. Optional module error code 1..4 on failure.
+// RAM-only join (legacy *_CUR or ESP-AT 2.x SYSSTORE=0). Optional module error code 1..4 on failure.
 wifi_status_t wifi_join(const wifi_ap_t *ap, const char *password, uint8_t *reason);
 wifi_status_t wifi_disconnect(void);
 // Exclusive socket transport: one command, one raw send, or receive only.
@@ -61,6 +61,7 @@ wifi_status_t wifi_disconnect(void);
 wifi_status_t wifi_wire_exchange(const char *cmd, const uint8_t *data, uint32_t length, uint32_t timeout_ms, const uint8_t **response, uint32_t *received);
 // Pure helpers for host testing.
 bool wifi_join_command(char *out, uint32_t cap, const wifi_ap_t *ap, const char *password);
+bool wifi_join_command_modern(char *out, uint32_t cap, const wifi_ap_t *ap, const char *password);
 wifi_status_t wifi_parse_link(const uint8_t *data, uint32_t length, wifi_link_t *link);
 bool wifi_parse_ip(const uint8_t *data, uint32_t length, char ip[16]);
 // Inspect a complete terminal AT line; also usable by host tests.

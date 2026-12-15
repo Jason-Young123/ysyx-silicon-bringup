@@ -8,6 +8,8 @@ typedef enum { VKEYBOARD_CANCEL, VKEYBOARD_OK, VKEYBOARD_DRAW_ERROR } vkeyboard_
 // min_chars and masked mode. Edits buffer in place; cancellation clears the buffer.
 // Existing NUL-terminated content is accepted. No heap or EEPROM. Owns LCD and keys.
 vkeyboard_result_t vkeyboard_read(const char *title, char *buffer, uint32_t capacity, uint32_t min_chars, bool masked);
+// Secret entry never reveals even the latest character.
+vkeyboard_result_t vkeyboard_read_secret(const char *title,char *buffer,uint32_t capacity,uint32_t min_chars);
 // Shared, MTIME-based gesture recognizer. No double-click mode.
 typedef enum { KG_NONE, KG_K0, KG_K1, KG_BOTH, KG_BOTH_LONG } key_action_t;
 typedef struct {
