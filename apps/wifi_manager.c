@@ -23,7 +23,7 @@ static wifi_ap_t link_ap;
 static bool extra_link;
 static uint32_t connected_index;
 #define WIFI_GREEN LCD_RGB565(74,222,128)
-#define WIFI_HIGHLIGHT LCD_RGB565(22,67,84)
+static uint8_t outlines[ROWS];
 
 static bool same_bssid(const uint8_t *a, const uint8_t *b) {
     for (uint32_t i=0; i<6u; ++i) if (a[i]!=b[i]) return false;
@@ -115,7 +115,8 @@ static bool bars(uint32_t y, int32_t rssi, uint16_t bg, bool connected) {
     return true;
 }
 
-static bool ap_row(uint32_t y, const wifi_ap_t *ap, bool selected) {
+static bool ap_row(uint32_t slot, const wifi_ap_t *ap, bool selected) {
+    uint32_t y=24u+slot*ROW_H;
     char ssid[17]={0}, info[]="-000 dBm CH00      ";
     bool connected=is_connected(ap);
     display_ssid(ssid,ap->ssid);
@@ -126,12 +127,11 @@ static bool ap_row(uint32_t y, const wifi_ap_t *ap, bool selected) {
     two_digits(info+11,ap->channel);
     const char *auth=auth_name(ap->auth);
     for (uint32_t i=0;auth[i] && i<5u;++i) info[14+i]=auth[i];
-    uint16_t bg=selected?WIFI_HIGHLIGHT:UI_PANEL, fg=selected?UI_ACCENT:UI_TEXT;
-    return uis_rect(4u,y,120u,24u,bg) &&
-           uis_rect(4u,y,2u,24u,selected?UI_ACCENT:UI_LINE) &&
-           uis_text(8u,y+1u,connected?84u:96u,ssid,fg,bg,false) &&
-           bars(y+1u,ap->rssi,bg,connected) &&
-           uis_text(8u,y+12u,114u,info,UI_MUTED,bg,false);
+    return uis_rect(4u,y,120u,24u,UI_PANEL) &&
+           uis_text(8u,y+1u,connected?84u:96u,ssid,UI_TEXT,UI_PANEL,false) &&
+           bars(y+1u,ap->rssi,UI_PANEL,connected) &&
+           uis_text(8u,y+12u,114u,info,UI_MUTED,UI_PANEL,false) &&
+           uis_outline(4u,y,120u,24u,selected?UI_ACCENT:UI_LINE,&outlines[slot]);
 }
 
 static bool list_page(uint32_t selected, wifi_status_t status) {
@@ -145,7 +145,7 @@ static bool list_page(uint32_t selected, wifi_status_t status) {
     for (uint32_t i=0;i<ROWS;++i) {
         uint32_t index=page*ROWS+i;
         if (index>=count) break;
-        if (!ap_row(24u+i*ROW_H,entry(index),index==selected)) return false;
+        if (!ap_row(i,entry(index),index==selected)) return false;
     }
     if (!count && !uis_center(48u,status==WIFI_OK?"NO NETWORKS":error_name(status),status==WIFI_OK?UI_MUTED:UI_ALERT,UI_BG)) return false;
     return uis_hint(104u,"K0 PREV K1 NEXT",UI_MUTED,UI_BG) &&
@@ -155,6 +155,12 @@ static bool list_page(uint32_t selected, wifi_status_t status) {
 static bool list_frame(uint32_t selected,wifi_status_t status) {
     const char *title=status!=WIFI_OK && list_count()?"WiFi / Partial":scan.total>scan.count?"WiFi / Top 64":"WiFi Manager";
     return uis_begin(UI_BG) && uis_center(1u,title,UI_TEXT,UI_BG) && list_page(selected,status)&&uis_present();
+}
+
+// Same page: no scene reconstruction, pixel buffer, or text redraw.
+static bool list_focus(uint32_t old,uint32_t selected) {
+    return uis_recolor_outline(outlines[old%ROWS],UI_LINE) &&
+           uis_recolor_outline(outlines[selected%ROWS],UI_ACCENT);
 }
 
 static bool wait_frame(const char *title,const char *detail) {
@@ -330,6 +336,8 @@ void wifi_manager(void) {
         uint32_t old=selected;
         selected=a==KG_K0?(selected?selected-1u:count-1u):(selected+1u==count?0u:selected+1u);
         if (old==selected) continue;
-        if (!list_frame(selected,status)) return;
+        if (old/ROWS==selected/ROWS) {
+            if (!list_focus(old,selected)) return;
+        } else if (!list_frame(selected,status)) return;
     }
 }

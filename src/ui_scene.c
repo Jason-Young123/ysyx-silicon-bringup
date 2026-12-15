@@ -5,7 +5,7 @@
 
 #define TILE 16u
 #define MAX_CMDS 112u
-enum { C_RECT,C_ROUND,C_TEXT,C_MASK };
+enum { C_RECT,C_ROUND,C_TEXT,C_MASK,C_OUTLINE };
 typedef struct {
     uint8_t x,y,w,h,type,style,space;
     uint16_t fg,bg;
@@ -29,6 +29,23 @@ static command_t *add(uint32_t t,uint32_t x,uint32_t y,uint32_t w,uint32_t h,uin
     c->type=t;c->x=x;c->y=y;c->w=w;c->h=h;c->fg=fg;return c;
 }
 bool uis_rect(uint32_t x,uint32_t y,uint32_t w,uint32_t h,uint16_t color) {return !w||!h||add(C_RECT,x,y,w,h,color)!=0;}
+bool uis_outline(uint32_t x,uint32_t y,uint32_t w,uint32_t h,uint16_t color,uint8_t *handle) {
+    if(w<3u||h<3u||!handle){ok=false;return false;}
+    if(!add(C_OUTLINE,x,y,w,h,color))return false;
+    *handle=(uint8_t)(current->n-1u);return true;
+}
+bool uis_recolor_outline(uint8_t handle,uint16_t color) {
+    if(!valid||handle>=previous->n)return false;
+    command_t *c=&previous->c[handle];
+    if(c->type!=C_OUTLINE)return false;
+    if(c->fg==color)return true;
+    uint32_t x=c->x,y=c->y,w=c->w,h=c->h;
+    if(!ui_fill(x,y,w,1u,color)||!ui_fill(x,y+h-1u,w,1u,color)||
+       !ui_fill(x,y+1u,1u,h-2u,color)||!ui_fill(x+w-1u,y+1u,1u,h-2u,color)) {
+        valid=false;return false;
+    }
+    c->fg=color;return true;
+}
 bool uis_round(uint32_t x,uint32_t y,uint32_t w,uint32_t h,uint16_t bg,uint16_t edge) {
     if(w<6u||h<6u) return uis_rect(x,y,w,h,bg);
     command_t *c=add(C_ROUND,x,y,w,h,bg);if(!c)return false;c->bg=edge;return true;
@@ -160,6 +177,11 @@ static void render(const command_t *c) {
     if(c->type==C_RECT)fill(c->x,c->y,c->w,c->h,c->fg);
     else if(c->type==C_ROUND)rounded(c);
     else if(c->type==C_TEXT)text(c);
+    else if(c->type==C_OUTLINE) {
+        uint32_t x=c->x,y=c->y,w=c->w,h=c->h;
+        fill(x,y,w,1u,c->fg);fill(x,y+h-1u,w,1u,c->fg);
+        fill(x,y+1u,1u,h-2u,c->fg);fill(x+w-1u,y+1u,1u,h-2u,c->fg);
+    }
     else for(uint32_t x=max(c->x,sx);x<min(c->x+c->w,ex);++x)column(x,c->y,c->mask[x-c->x],c->fg);
 }
 bool uis_present(void) {

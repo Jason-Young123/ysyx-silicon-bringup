@@ -11,6 +11,11 @@ void uis_invalidate(void);
 bool uis_begin(uint16_t bg);
 bool uis_present(void);
 bool uis_rect(uint32_t x,uint32_t y,uint32_t w,uint32_t h,uint16_t color);
+// One-pixel outline. The handle is valid after the scene is presented.
+bool uis_outline(uint32_t x,uint32_t y,uint32_t w,uint32_t h,uint16_t color,uint8_t *handle);
+// Change only the outline pixels, directly using solid-color LCD transfers;
+// also update the retained command so a later scene diff stays correct.
+bool uis_recolor_outline(uint8_t handle,uint16_t color);
 bool uis_round(uint32_t x,uint32_t y,uint32_t w,uint32_t h,uint16_t bg,uint16_t edge);
 bool uis_text(uint32_t x,uint32_t y,uint32_t w,const char *s,uint16_t fg,uint16_t bg,bool center);
 bool uis_hint(uint32_t y,const char *s,uint16_t fg,uint16_t bg);

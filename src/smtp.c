@@ -10,12 +10,12 @@
 #define SMTP_REPLY_MS 15000u
 #define SMTP_DATA_MS 30000u
 #define MSG_CAP 1024u
-// Only QQ sending has been requested in this release. Root ID 1 is already
-// provisioned and TLS-tested for 163. Unknown CA IDs must never be used.
+// QQ uses CA slot 0, NetEase uses provisioned CA slot 1 by default.
+// Gmail remains disabled. All enabled providers require verified TLS.
 static const smtp_provider_t providers[SMTP_PROVIDER_COUNT] = {
     {"QQ MAIL",  "smtp.qq.com",   "qq.com",   465, 0, true},
-    {"163 MAIL", "smtp.163.com",  "163.com",  465, 1, false},
-    {"126 MAIL", "smtp.126.com",  "126.com",  465, UINT8_MAX, false},
+    {"163 MAIL", "smtp.163.com",  "163.com",  465, 1, true},
+    {"126 MAIL", "smtp.126.com",  "126.com",  465, 1, true},
     {"GMAIL",    "smtp.gmail.com","gmail.com",465, UINT8_MAX, false}
 };
 const smtp_provider_t *smtp_provider_get(smtp_provider_id_t id) {
@@ -221,6 +221,11 @@ smtp_result_t smtp_send_provider(smtp_provider_id_t id,const char *from,const ch
     stage(&r,SMTP_TLS,cb);
     reader.pos=reader.n=0;
     r.transport=tcp_open_tls(p->host,p->port,p->ca_id);
+    // 126 may serve a different chain from 163. Try the other provisioned
+    // trust anchor on a rejected handshake only, before any SMTP credentials.
+    // Both attempts keep auth_mode=2 and the exact 126 hostname.
+    if(id==SMTP_PROVIDER_126&&r.transport==NET_ERR_AT&&!net_busy())
+        r.transport=tcp_open_tls(p->host,p->port,0u);
     if(r.transport!=NET_OK) {r.close_failed=net_busy();goto done;}
     // No LCD rendering or console output between OPEN and banner capture.
     r.stage=SMTP_GREETING;

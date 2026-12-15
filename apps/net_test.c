@@ -17,7 +17,7 @@
 #define RESULT_BUSY 2
 #define GREEN LCD_RGB565(74,222,128)
 #define AMBER LCD_RGB565(255,192,92)
-#define FOCUS LCD_RGB565(22,67,84)
+static uint8_t outlines[ROWS];
 
 static const char *const hosts[] = {
     "bing.com", "amazon.com", "baidu.com", "google.com", "github.com",
@@ -39,7 +39,6 @@ static void latency_text(char s[8], uint32_t ms) {
 static bool row(uint32_t slot, uint32_t i, bool selected) {
     uint32_t y=24u+slot*ROW_H;
     if (i>=COUNT) return uis_rect(4u,y,120u,ROW_H,UI_BG);
-    uint16_t bg=selected?FOCUS:UI_PANEL;
     char ms[8];
     const char *label="--"; uint16_t color=UI_MUTED;
     switch (results[i].status) {
@@ -52,9 +51,10 @@ static bool row(uint32_t slot, uint32_t i, bool selected) {
         case RESULT_NONE: break;
         default: label="ERROR"; color=UI_ALERT; break;
     }
-    return uis_rect(4u,y,120u,14u,bg) && uis_rect(4u,y,2u,14u,selected?UI_ACCENT:UI_LINE) &&
-           uis_text(8u,y+2u,74u,hosts[i],selected?UI_ACCENT:UI_TEXT,bg,false) &&
-           uis_text(82u,y+2u,42u,label,color,bg,true);
+    return uis_rect(4u,y,120u,14u,UI_PANEL) &&
+           uis_text(8u,y+2u,74u,hosts[i],UI_TEXT,UI_PANEL,false) &&
+           uis_text(82u,y+2u,42u,label,color,UI_PANEL,true) &&
+           uis_outline(4u,y,120u,14u,selected?UI_ACCENT:UI_LINE,&outlines[slot]);
 }
 
 static bool status_line(uint32_t top, bool connected) {
@@ -71,6 +71,11 @@ static bool list(uint32_t top, uint32_t selected, bool connected) {
     if (!frame_header()||!status_line(top,connected)) return false;
     for (uint32_t j=0;j<ROWS;++j) if (!row(j,top+j,top+j==selected)) return false;
     return uis_present();
+}
+
+static bool list_focus(uint32_t old,uint32_t selected,uint32_t top) {
+    return uis_recolor_outline(outlines[old-top],UI_LINE) &&
+           uis_recolor_outline(outlines[selected-top],UI_ACCENT);
 }
 
 static bool check_link(void) {
@@ -115,10 +120,13 @@ void net_test(void) {
             keys.candidate=keys.stable=raw; keys.changed=mtime_read();
             continue;
         }
+        uint32_t old=selected,old_top=top;
         if (action==KG_K0) selected=selected?selected-1u:COUNT-1u;
         else if (action==KG_K1) selected=selected+1u==COUNT?0u:selected+1u;
         else continue;
         top=(selected/ROWS)*ROWS;
-        if (!list(top,selected,connected)) return;
+        if (top==old_top) {
+            if (!list_focus(old,selected,top)) return;
+        } else if (!list(top,selected,connected)) return;
     }
 }

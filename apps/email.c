@@ -16,7 +16,6 @@
 // Dark, compact card UI. All rendering uses bounded rectangular transfers.
 #define BG       LCD_RGB565(17,21,31)
 #define FIELD    LCD_RGB565(34,42,55)
-#define FOCUS    LCD_RGB565(43,63,75)
 #define LINE     LCD_RGB565(62,73,86)
 #define ACCENT   LCD_RGB565(150,220,213)
 #define MUTED    UI_MUTED
@@ -40,6 +39,7 @@ static struct {
 static char edit[SMTP_BODY_MAX+1u];
 static uint32_t elapsed_ms,last_tick;
 static smtp_provider_id_t provider;
+static uint8_t outlines[4];
 
 static const char *const stage_name[]={"Check fields","WiFi / socket","Sync UTC time","TLS / CA check","SMTP greeting","EHLO","Authenticate","Mail from","Recipient","Sending data","Accepted"};
 static const char *stage_label(smtp_stage_t s) {return (unsigned)s<sizeof(stage_name)/sizeof(*stage_name)?stage_name[s]:"Unknown";}
@@ -74,23 +74,30 @@ static bool provider_row(uint32_t i,bool selected) {
     const smtp_provider_t *p=smtp_provider_get((smtp_provider_id_t)i);
     if(!p)return false;
     uint32_t y=31u+i*18u;
-    return uis_round(CARD_X,y,CARD_W,CARD_H,selected?FOCUS:FIELD,selected?ACCENT:FIELD)&&
-           uis_mask(CARD_X+5u,y+4u,11u,8u,envelope_mask,selected?ACCENT:MUTED)&&
-           uis_glyphs(CARD_X+22u,y+5u,64u,p->name,UIS_NORMAL,UIS_LEFT,p->enabled||selected?FG:MUTED,true)&&
-           (p->enabled||uis_glyphs(CARD_X+88u,y+5u,26u,"SOON",UIS_NORMAL,UIS_LEFT,selected?ACCENT:MUTED,true));
+    return uis_round(CARD_X,y,CARD_W,CARD_H,FIELD,FIELD)&&
+           uis_mask(CARD_X+5u,y+4u,11u,8u,envelope_mask,MUTED)&&
+           uis_glyphs(CARD_X+22u,y+5u,64u,p->name,UIS_NORMAL,UIS_LEFT,p->enabled?FG:MUTED,true)&&
+           (p->enabled||uis_glyphs(CARD_X+88u,y+5u,26u,"SOON",UIS_NORMAL,UIS_LEFT,MUTED,true))&&
+           uis_outline(CARD_X+1u,y+1u,CARD_W-2u,CARD_H-2u,selected?ACCENT:LINE,&outlines[i]);
 }
 static bool provider_page(uint32_t selected) {
     if(!header("EMAIL",true)||!center_at(18u,"SELECT PROVIDER",MUTED)||!hints("K0 PREV K1 NEXT","K0 + K1 SELECT / EXIT"))return false;
     for(uint32_t i=0;i<SMTP_PROVIDER_COUNT;++i)if(!provider_row(i,i==selected))return false;
     return uis_present();
 }
-static bool field(uint32_t y,uint32_t h,const char *value,bool selected,bool placeholder) {
-    return uis_round(CARD_X,y,CARD_W,h,selected?FOCUS:FIELD,selected?ACCENT:FIELD)&&
-           uis_glyphs(CARD_X+5u,y+(h-7u)/2u,106u,value,UIS_NORMAL,UIS_LEFT,placeholder?MUTED:FG,true);
+static bool field(uint32_t slot,uint32_t y,uint32_t h,const char *value,bool selected,bool placeholder) {
+    return uis_round(CARD_X,y,CARD_W,h,FIELD,FIELD)&&
+           uis_glyphs(CARD_X+5u,y+(h-7u)/2u,106u,value,UIS_NORMAL,UIS_LEFT,placeholder?MUTED:FG,true)&&
+           uis_outline(CARD_X+1u,y+1u,CARD_W-2u,h-2u,selected?ACCENT:LINE,&outlines[slot]);
 }
-static bool button(uint32_t y,const char *title,bool selected,bool ready) {
-    return uis_round(CARD_X,y,CARD_W,CARD_H,ready?GREEN_BG:FIELD,selected?ACCENT:ready?GREEN_BG:FIELD)&&
-           uis_glyphs(CARD_X+4u,y+5u,108u,title,UIS_NORMAL,UIS_CENTER,ready?GREEN:MUTED,false);
+static bool button(uint32_t slot,uint32_t y,const char *title,bool selected,bool ready) {
+    uint16_t bg=ready?GREEN_BG:FIELD;
+    return uis_round(CARD_X,y,CARD_W,CARD_H,bg,bg)&&
+           uis_glyphs(CARD_X+4u,y+5u,108u,title,UIS_NORMAL,UIS_CENTER,ready?GREEN:MUTED,false)&&
+           uis_outline(CARD_X+1u,y+1u,CARD_W-2u,CARD_H-2u,selected?ACCENT:LINE,&outlines[slot]);
+}
+static bool page_focus(uint32_t old,uint32_t selected) {
+    return uis_recolor_outline(outlines[old],LINE)&&uis_recolor_outline(outlines[selected],ACCENT);
 }
 _Static_assert(sizeof(EMAIL_QQ_DEFAULT_AUTH_CODE)<=sizeof(draft.auth),"QQ default auth code exceeds buffer");
 static void default_auth(void) {
@@ -100,9 +107,9 @@ static void default_auth(void) {
 static bool auth_ready(void) {return smtp_valid_from(provider,draft.from)&&draft.auth[0];}
 static bool message_ready(void) {return smtp_valid_netease(draft.to)&&draft.subject[0]&&draft.body[0];}
 static bool account_row(uint32_t selected,bool active) {
-    if(selected==0u) return field(29u,18u,draft.from[0]?draft.from:"Enter account",active,!draft.from[0]);
-    if(selected==1u) return field(64u,18u,draft.auth[0]?"************":"Enter auth code",active,!draft.auth[0]);
-    return button(88u,"CONTINUE",active,auth_ready());
+    if(selected==0u) return field(0u,29u,18u,draft.from[0]?draft.from:"Enter account",active,!draft.from[0]);
+    if(selected==1u) return field(1u,64u,18u,draft.auth[0]?"************":"Enter auth code",active,!draft.auth[0]);
+    return button(2u,88u,"CONTINUE",active,auth_ready());
 }
 static bool account_page(uint32_t selected) {
     const smtp_provider_t *p=smtp_provider_get(provider);
@@ -112,9 +119,9 @@ static bool account_page(uint32_t selected) {
     return uis_present();
 }
 static bool compose_row(uint32_t selected,bool active) {
-    if(selected==3u) return button(88u,"SEND MESSAGE",active,message_ready());
+    if(selected==3u) return button(3u,88u,"SEND MESSAGE",active,message_ready());
     const char *v=selected==0u?draft.to:selected==1u?draft.subject:draft.body;
-    return field(24u+24u*selected,14u,v[0]?v:selected==0u?"Enter 163 address":"Enter text",active,!v[0]);
+    return field(selected,24u+24u*selected,14u,v[0]?v:selected==0u?"Enter 163 address":"Enter text",active,!v[0]);
 }
 static bool compose_page(uint32_t selected) {
     if(!header("NEW MESSAGE",false)||!label(15u,"TO")||!label(39u,"SUBJECT")||!label(63u,"MESSAGE")||
@@ -124,7 +131,7 @@ static bool compose_page(uint32_t selected) {
 }
 static bool notice(const char *title,const char *detail) {
     return header("EMAIL",false)&&center_at(40u,title,GOLD)&&center_at(55u,detail,MUTED)&&
-           (!strcmp(title,"MISSING FIELDS")?uis_hint(117u,"K0 BACK  K1 MENU",UI_MUTED,BG):hints("K0 BACK K1 MENU","K0 + K1 HOLD EXIT"))&&uis_present();
+           ((!strcmp(title,"MISSING FIELDS")||!strcmp(title,"NOT ENABLED"))?uis_hint(117u,"K0 BACK  K1 MENU",UI_MUTED,BG):hints("K0 BACK K1 MENU","K0 + K1 HOLD EXIT"))&&uis_present();
 }
 static bool wrap_address(uint32_t y,const char *s) {
     char l[19];uint32_t n=text_len(s,18u);
@@ -226,16 +233,16 @@ void email_app(void) {
         key_action_t a=key_gesture_wait(&g,true);
         if(a==KG_BOTH_LONG) break;
         if(a==KG_K0||a==KG_K1) {
+            uint32_t old=selected;
             selected=nav(selected,page==PICK?SMTP_PROVIDER_COUNT:page==ACCOUNT?3u:4u,a);
-            bool ok=page==PICK?provider_page(selected):page==ACCOUNT?account_page(selected):compose_page(selected);
-            if(!ok) break;
+            if(!page_focus(old,selected)) break;
             continue;
         }
         if(a!=KG_BOTH) continue;
         if(page==PICK) {
             const smtp_provider_t *p=smtp_provider_get((smtp_provider_id_t)selected);
             if(!p||!p->enabled) {
-                if(!back_notice(&g,"NOT ENABLED","QQ ONLY FOR NOW"))break;
+                if(!back_notice(&g,"NOT ENABLED","GMAIL NOT SUPPORTED"))break;
                 if(!provider_page(selected))break;
             } else {
                 provider=(smtp_provider_id_t)selected;
