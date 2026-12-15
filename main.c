@@ -33,11 +33,11 @@ int main(void) {
     //snake();
     //tetris();
 
-    //app_menu();
+    app_menu();
     //ant();
     //coremark_run();
     //test_http();
-    test_ntp();
+    //test_ntp();
 
 
     //wifi_receive();

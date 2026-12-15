@@ -1,5 +1,5 @@
 #include "test.h"
-#include "net.h"
+#include "udp.h"
 #include "wifi.h"
 #include "app.h"
 #include "lcd.h"
@@ -15,9 +15,9 @@
 #define NTP_UNIX_DELTA 2208988800u
 #define CHINA_OFFSET (8u*3600u)
 
-// 0: use existing net_connect/net_send/net_recv APIs.
+// 0: use the shared UDP datagram API.
 // 1: raw AT diagnostic; accepts UDP CIPSTART returning OK without CONNECT.
-#define NTP_TEST_RAW 1
+#define NTP_TEST_RAW 0
 
 static const char *const servers[] = {"ntp.aliyun.com", "time.cloudflare.com"};
 static uint8_t request[NTP_SIZE], response[128];
@@ -189,34 +189,12 @@ static int exchange_raw(const char *host, bool *can_retry) {
 }
 #else
 static int exchange_net(const char *host, bool *can_retry) {
-    *can_retry=false;
-    int conn=net_connect(host,NTP_PORT,NET_UDP);
-    if (conn!=NET_OK) {
-        int close_rc=net_close();
-        (void)ECOS_LOGI(LOG_TAG,"UDP connect rc=%d, close_rc=%d. Try NTP_TEST_RAW=1.",conn,close_rc);
-        return conn;
-    }
-    // Do not print between a successful send and receive: no UART FIFO.
-    uint32_t start=mtime_read(), received=0;
-    int sent=net_send(request,NTP_SIZE), rc=sent==NTP_SIZE?NET_OK:(sent<0?sent:NET_ERR_PROTOCOL);
-    if (rc==NET_OK) {
-        uint32_t deadline=mtime_read()+NTP_TIMEOUT_MS*TICKS_PER_MS;
-        while (received<NTP_SIZE) {
-            int32_t ticks=(int32_t)(deadline-mtime_read());
-            if (ticks<=0) { rc=NET_ERR_TIMEOUT; break; }
-            int n=net_recv(response+received,sizeof(response)-received,((uint32_t)ticks+TICKS_PER_MS-1u)/TICKS_PER_MS);
-            if (n<=0) { rc=n?n:NET_ERR_PROTOCOL; break; }
-            received+=(uint32_t)n;
-        }
-    }
-    uint32_t elapsed=(mtime_read()-start)/TICKS_PER_MS;
-    int close_rc=net_close();
-    (void)ECOS_LOGI(LOG_TAG,"UDP connect=%d TX=%d RX=%u close=%d rc=%d elapsed=%u ms",
-        conn,sent,(unsigned)received,close_rc,rc,(unsigned)elapsed);
-    dump_hex(response,received);
-    *can_retry=close_rc==NET_OK;
-    if (rc<0) return rc;
-    return close_rc==NET_OK?(int)received:close_rc;
+    uint32_t start=mtime_read();
+    int rc=udp_exchange(host,NTP_PORT,request,NTP_SIZE,response,sizeof(response),NTP_TIMEOUT_MS);
+    *can_retry=!net_busy();
+    (void)ECOS_LOGI(LOG_TAG,"UDP rc=%d elapsed=%u ms",rc,(unsigned)((mtime_read()-start)/TICKS_PER_MS));
+    if (rc>=0) dump_hex(response,(uint32_t)rc);
+    return rc;
 }
 #endif
 

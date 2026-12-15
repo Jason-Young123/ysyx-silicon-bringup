@@ -111,7 +111,7 @@ static bool draw(const char *title, const char *buf, uint32_t n, bool masked, ui
     if (!lcd_clear(UI_BG) || !ui_text(4u, 1u, 120u, title, UI_TEXT, UI_BG, true) ||
         !password_field(buf,n,masked,false,false)) return false;
     for (uint8_t i=0; i<CELLS; ++i) if (!cell(i,mode,i==pos)) return false;
-    return ui_text(4u, 113u, 120u, "K0 > K1 DOWN BOTH OK", UI_MUTED, UI_BG, true);
+    return ui_text(4u, 113u, 120u, "K0 DOWN K1 > BOTH OK", UI_MUTED, UI_BG, true);
 }
 
 static void clear_buf(char *buf, uint32_t cap) {
@@ -142,7 +142,7 @@ vkeyboard_result_t vkeyboard_read(const char *title, char *buf, uint32_t cap, ui
         }
         if (action == KG_K0 || action == KG_K1) {
             uint8_t old = pos;
-            pos = action == KG_K0 ? (pos % COLS == COLS-1u ? pos-(COLS-1u) : pos+1u) : (pos+COLS >= CELLS ? pos+COLS-CELLS : pos+COLS);
+            pos = action == KG_K1 ? (pos % COLS == COLS-1u ? pos-(COLS-1u) : pos+1u) : (pos+COLS >= CELLS ? pos+COLS-CELLS : pos+COLS);
             if (!cell(old,mode,false) || !cell(pos,mode,true)) goto error;
             continue;
         }
@@ -171,7 +171,7 @@ vkeyboard_result_t vkeyboard_read(const char *title, char *buf, uint32_t cap, ui
         }
         if (short_error || full_error) {
             short_error = full_error = false;
-            if (!ui_text(4u,113u,120u,"K0 > K1 DOWN BOTH OK",UI_MUTED,UI_BG,true)) goto error;
+            if (!ui_text(4u,113u,120u,"K0 DOWN K1 > BOTH OK",UI_MUTED,UI_BG,true)) goto error;
         }
         if (!password_field(buf,n,masked,reveal,false)) goto error;
     }

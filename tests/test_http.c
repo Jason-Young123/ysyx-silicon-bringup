@@ -1,5 +1,6 @@
 #include "test.h"
 #include "http.h"
+#include "tcp.h"
 #include "wifi.h"
 #include "app.h"
 #include "lcd.h"
@@ -11,7 +12,7 @@
 #define LOG_TAG "HTTP_TEST"
 #define TEST_CAP 4096u
 
-// 0: test the existing http_get() API. 1: dump raw HTTP headers/body via net_*.
+// 0: test the existing http_get() API. 1: dump raw HTTP headers/body via tcp_*.
 // Use RAW mode to inspect redirects (Location), encoding and parser failures.
 #define HTTP_TEST_RAW 0
 
@@ -63,16 +64,16 @@ static int raw_get(const char *host, const char *path) {
     }
 
     uint32_t received = 0;
-    int rc = net_connect(host, 80u, NET_TCP);
+    int rc = tcp_open(host, 80u);
     if (rc == NET_OK) {
-        rc = net_send(request, len);
+        rc = tcp_send(request, len);
         if (rc >= 0) {
             rc = NET_OK;
             uint32_t deadline = mtime_read()+20000u*TICKS_PER_MS;
             while (received < TEST_CAP) {
                 int32_t ticks = (int32_t)(deadline-mtime_read());
                 if (ticks <= 0) { rc = NET_ERR_TIMEOUT; break; }
-                int n = net_recv(buffer+received, TEST_CAP-received, ((uint32_t)ticks+TICKS_PER_MS-1u)/TICKS_PER_MS);
+                int n = tcp_recv(buffer+received, TEST_CAP-received, ((uint32_t)ticks+TICKS_PER_MS-1u)/TICKS_PER_MS);
                 if (n < 0) { rc = n; break; }
                 if (!n) break;
                 received += (uint32_t)n;
@@ -80,7 +81,7 @@ static int raw_get(const char *host, const char *path) {
             if (received == TEST_CAP) rc = NET_ERR_OVERFLOW;
         }
     }
-    int close_rc = net_close();
+    int close_rc = tcp_close();
     if (rc == NET_OK) rc = close_rc;
     (void)ECOS_LOGI(LOG_TAG, "Raw bytes=%u close_rc=%d", (unsigned)received, close_rc);
     dump(buffer, received);

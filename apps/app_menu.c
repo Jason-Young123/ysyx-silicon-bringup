@@ -6,6 +6,7 @@
 #include "ui.h"
 #include "menu_icons.h"
 #include "wifi.h"
+#include "net.h"
 
 /******************************* Application registry *******************************/
 
@@ -30,6 +31,7 @@ static const MenuApp apps[] = {
     {"Coremark", coremark_run},
     {"WiFi Mgr", wifi_manager},
     {"Net Test", net_test},
+    {"WorldInfo", world_info},
 };
 
 #define MENU_COUNT    ((uint32_t)(sizeof(apps) / sizeof(apps[0])))
@@ -115,6 +117,56 @@ static inline uint8_t glyph_col(char c, uint32_t col) {
     if (c >= '[' && c <= '`') return punct[22u + (unsigned)(c - '[')][col];
     if (c >= '{' && c <= '~') return punct[28u + (unsigned)(c - '{')][col];
     return 0u;
+}
+
+// Additional glyphs used by the World Info renderer (single-byte internal codes).
+uint8_t ui_glyph_col(char c, uint32_t col) {
+    if (col>=5u) return 0;
+    if ((uint8_t)c==0x7fu) { static const uint8_t degree[5]={0x02,0x05,0x02,0,0}; return degree[col]; }
+    if ((uint8_t)c==0x80u) { static const uint8_t micro[5]={0x7c,0x20,0x20,0x20,0x3c}; return micro[col]; }
+    if ((uint8_t)c==0x81u) { static const uint8_t cube[5]={0x15,0x15,0x0a,0,0}; return cube[col]; }
+    return glyph_col(c,col);
+}
+
+// Four-column 7px caption alphabet; 5px advance except narrow punctuation.
+uint32_t ui_caption_glyph(char c, uint32_t *width) {
+    static const uint32_t caps[26]={
+    0x7E09097Eu, 0x3649497Fu, 0x4141413Eu, 0x3E41417Fu,
+    0x4149497Fu, 0x0109097Fu, 0x7949413Eu, 0x7F08087Fu,
+    0x417F7F41u, 0x3F414020u, 0x6314087Fu, 0x4040407Fu,
+    0x7F06067Fu, 0x7F18067Fu, 0x3E41413Eu, 0x0609097Fu,
+    0x7E51413Eu, 0x6619097Fu, 0x31494946u, 0x017F7F01u,
+    0x3F40403Fu, 0x1F60601Fu, 0x7F30307Fu, 0x631C1C63u,
+    0x07787807u, 0x434D5961u
+    };
+    *width=4u;
+    if(c>='A'&&c<='Z') return caps[(uint32_t)(c-'A')];
+    if(c==' ') {*width=2u;return 0;}
+    if(c=='(') {*width=2u;return 0x413eu;}
+    if(c==')') {*width=2u;return 0x3e41u;}
+    if(c==':') {*width=1u;return 0x24u;}
+    return 0x04040404u;
+}
+uint32_t ui_caption_width(const char *s) {
+    uint32_t n=0,w;
+    while(*s) { (void)ui_caption_glyph(*s++,&w);n+=w+1u; }
+    return n?n-1u:0u;
+}
+bool ui_caption(uint32_t x,uint32_t y,uint32_t w,const char *s,uint16_t fg,uint16_t bg) {
+    uint32_t used=ui_caption_width(s);
+    if(!w||w>TEXT_W||x+w>LCD_WIDTH||y+TEXT_H>LCD_HEIGHT||used>w) return false;
+    for(uint32_t i=0;i<w*5u;++i) pixels[i]=LCD_PACK(bg,bg);
+    uint32_t left=(w-used)>>1;
+    while(*s) {
+        uint32_t n,bits=ui_caption_glyph(*s++,&n);
+        for(uint32_t col=0;col<n;++col) {
+            uint32_t b=(bits&0xffu)<<1;bits>>=8;
+            uint32_t *dst=pixels+(w-1u-left-col)*5u;
+            for(uint32_t bit=0;bit<TEXT_H;bit+=2u) dst[bit>>1]=LCD_PACK((b&(1u<<bit))?fg:bg,(b&(2u<<bit))?fg:bg);
+        }
+        left+=n+1u;
+    }
+    return lcd_draw_rect(y,LCD_HEIGHT-x-w,TEXT_H,w,pixels);
 }
 
 bool ui_text(uint32_t x, uint32_t y, uint32_t w, const char *str, uint16_t fg, uint16_t bg, bool centered) {
@@ -250,7 +302,7 @@ static bool menu_wifi_icon(bool connected) {
 
 static uint32_t menu_wifi_due;
 static bool menu_wifi_idle(void) {
-    if ((int32_t)(mtime_read()-menu_wifi_due)<0) return true;
+    if (net_busy() || (int32_t)(mtime_read()-menu_wifi_due)<0) return true;
     bool old=wifi_link_cached(), current=wifi_link_poll();
     // Check more frequently while associated; limit work if no ESP is attached.
     menu_wifi_due=mtime_read()+(current?5000u:15000u)*TICKS_PER_MS;
@@ -335,7 +387,7 @@ void app_menu(void) {
             apps[selected].run();
             key_init();
             // WiFi returns on the 2s threshold; draw the menu before waiting for release.
-            if (apps[selected].run == wifi_manager || apps[selected].run == net_test) break;
+            if (apps[selected].run == wifi_manager || apps[selected].run == net_test || apps[selected].run == world_info) break;
             menu_release();
             if (apps[selected].run == sensor) break;
             uint8_t action;

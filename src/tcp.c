@@ -1,0 +1,157 @@
+#include "tcp.h"
+#include "net_internal.h"
+#include "wifi.h"
+#include "timer.h"
+#include <string.h>
+
+#pragma GCC optimize ("Os")
+
+// One connection at a time. Text responses and length-delimited binary +IPD
+// payloads share the wire, so never search the payload for terminal strings.
+enum { EV_OK=1, EV_ERROR=2, EV_PROMPT=4, EV_SENT=8, EV_CLOSED=16, EV_CONNECT=32, EV_ALREADY=64 };
+static struct {
+    uint8_t data[NET_RX_CAP], line[128];
+    uint32_t read, used, remaining, line_n, events;
+    bool active, closed, poisoned, awaiting_payload;
+} sock;
+
+static void reset_parser(void) {
+    sock.read=0; sock.used=0; sock.remaining=0; sock.line_n=0; sock.events=0;
+    sock.active=false; sock.closed=false; sock.poisoned=false; sock.awaiting_payload=false;
+}
+static void terminal_line(void) {
+    const uint8_t *p=sock.line; uint32_t n=sock.line_n;
+    if (n && p[n-1]=='\r') --n;
+    if (net_equal(p,n,"OK")) sock.events|=EV_OK;
+    else if (net_equal(p,n,"ALREADY CONNECTED")) sock.events|=EV_ERROR|EV_ALREADY;
+    else if (net_equal(p,n,"ERROR") || net_equal(p,n,"FAIL") || net_equal(p,n,"SEND FAIL") || net_equal(p,n,"link is not valid") || (n>=4u && !memcmp(p,"busy",4u))) sock.events|=EV_ERROR;
+    else if (net_equal(p,n,"SEND OK")) sock.events|=EV_SENT;
+    else if (net_equal(p,n,"CONNECT")) sock.events|=EV_CONNECT;
+    else if (net_equal(p,n,"CLOSED") || net_equal(p,n,"WIFI DISCONNECT")) { sock.events|=EV_CLOSED; sock.closed=true; }
+    sock.line_n=0;
+}
+
+static int feed(const uint8_t *p, uint32_t count) {
+    while (count) {
+        if (sock.remaining) {
+            uint32_t take=sock.remaining<count?sock.remaining:count;
+            if (take>NET_RX_CAP-sock.used) return NET_ERR_OVERFLOW;
+            // Copy with at most one ring wrap; no per-byte modulo.
+            uint32_t w=(sock.read+sock.used)&(NET_RX_CAP-1u);
+            uint32_t first=NET_RX_CAP-w; if (first>take) first=take;
+            memcpy(sock.data+w,p,first); memcpy(sock.data,p+first,take-first);
+            sock.used+=take; sock.remaining-=take; p+=take; count-=take; continue;
+        }
+        uint8_t c=*p++; --count;
+        if (c=='\n') { terminal_line(); continue; }
+        if (c=='>' && !sock.line_n) { sock.events|=EV_PROMPT; continue; }
+        if (c==' ' && !sock.line_n) continue;
+        if (c==':' && sock.line_n>=5u && !memcmp(sock.line,"+IPD,",5u)) {
+            uint32_t num;
+            if (!net_uint_decimal(sock.line+5,sock.line_n-5u,&num)) return NET_ERR_PROTOCOL;
+            sock.remaining=num; sock.line_n=0; continue;
+        }
+        if (sock.line_n==sizeof(sock.line)) return NET_ERR_PROTOCOL;
+        sock.line[sock.line_n++]=c;
+    }
+    return NET_OK;
+}
+
+#ifdef NET_HOST_TEST
+extern uint32_t net_test_now(void);
+#define now_ticks net_test_now
+#else
+#define now_ticks mtime_read
+#endif
+static uint32_t ms_left(uint32_t deadline) {
+    int32_t dt=(int32_t)(deadline-now_ticks());
+    return dt>0 ? ((uint32_t)dt+TICKS_PER_MS-1u)/TICKS_PER_MS : 0u;
+}
+static int exchange(const char *cmd, const uint8_t *data, uint32_t length, uint32_t ms) {
+    const uint8_t *p; uint32_t n;
+    wifi_status_t s=wifi_wire_exchange(cmd,data,length,ms,&p,&n);
+    if (s!=WIFI_OK) return net_wifi_error(s);
+    return feed(p,n);
+}
+static int wait_event(const char *cmd, const uint8_t *data, uint32_t length, uint32_t ms, uint32_t expected) {
+    uint32_t deadline=now_ticks()+ms*TICKS_PER_MS;
+    sock.events=0;
+    int rc=exchange(cmd,data,length,ms);
+    for (;;) {
+        if (rc<0) return rc;
+        if (sock.events&EV_ERROR) return NET_ERR_AT;
+        if ((sock.events&expected)==expected) return NET_OK;
+        if (sock.closed && expected!=EV_OK) return NET_ERR_STATE;
+        uint32_t left=ms_left(deadline);
+        if (!left) return NET_ERR_TIMEOUT;
+        rc=exchange(0,0,0,left);
+    }
+}
+static int poison(int rc) { if (rc<0) sock.poisoned=true; return rc; }
+
+int tcp_open(const char *host, uint16_t port) {
+    if (!net_valid_host(host) || !port) return NET_ERR_ARGUMENT;
+    if (sock.active || sock.poisoned || !net_claim(NET_OWNER_TCP)) return NET_ERR_STATE;
+    reset_parser();
+    int rc=net_prepare_socket();
+    if (rc<0) { net_release(NET_OWNER_TCP); return rc; }
+    char cmd[NET_HOST_MAX+40u];
+    char *p=net_append(cmd,"AT+CIPSTART=\""); p=net_append(p,"TCP"); p=net_append(p,"\",\""); p=net_append(p,host); p=net_append(p,"\","); net_append_uint(p,port);
+    sock.active=true;
+    rc=wait_event(cmd,0,0,15000u,EV_OK|EV_CONNECT);
+    if (rc<0) {
+        // A plain terminal ERROR without CONNECT indicates the open failed.
+        if (rc==NET_ERR_AT && !(sock.events&(EV_CONNECT|EV_ALREADY))) { reset_parser(); net_release(NET_OWNER_TCP); return rc; }
+        return poison(rc);
+    }
+    if (!(sock.events&EV_CONNECT) || sock.closed) return poison(NET_ERR_STATE);
+    return NET_OK;
+}
+
+int tcp_send(const void *data, uint32_t length) {
+    if (!data || !length || length>NET_SEND_MAX) return NET_ERR_ARGUMENT;
+    if (!sock.active || sock.closed || sock.poisoned) return NET_ERR_STATE;
+    char cmd[24]; net_append_uint(net_append(cmd,"AT+CIPSEND="),length);
+    int rc=wait_event(cmd,0,0,5000u,EV_PROMPT);
+    if (rc<0) { sock.awaiting_payload=rc!=NET_ERR_AT && !sock.closed; return poison(rc); }
+    sock.awaiting_payload=true;
+    rc=wait_event(0,data,length,5000u,EV_SENT);
+    if (rc==NET_OK || (sock.events&EV_SENT) || sock.closed) sock.awaiting_payload=false;
+    return rc<0 ? poison(rc) : (int)length;
+}
+
+int tcp_recv(void *buffer, uint32_t capacity, uint32_t timeout_ms) {
+    if (!buffer || !capacity || !timeout_ms || timeout_ms>MAX_WAIT_MS) return NET_ERR_ARGUMENT;
+    if (!sock.active || sock.poisoned) return NET_ERR_STATE;
+    uint32_t deadline=now_ticks()+timeout_ms*TICKS_PER_MS;
+    while (!sock.used) {
+        if (sock.closed) return sock.remaining ? poison(NET_ERR_PROTOCOL) : 0;
+        uint32_t left=ms_left(deadline);
+        if (!left) return NET_ERR_TIMEOUT;
+        sock.events=0;
+        int rc=exchange(0,0,0,left);
+        if (rc<0) return rc==NET_ERR_TIMEOUT ? rc : poison(rc);
+        if (sock.events&EV_ERROR) return poison(NET_ERR_AT);
+    }
+    uint32_t n=capacity<sock.used?capacity:sock.used, first=NET_RX_CAP-sock.read;
+    if (first>n) first=n;
+    memcpy(buffer,sock.data+sock.read,first);
+    memcpy((uint8_t *)buffer+first,sock.data,n-first);
+    sock.read=(sock.read+n)&(NET_RX_CAP-1u); sock.used-=n;
+    return (int)n;
+}
+
+int tcp_close(void) {
+    if (!sock.active && !sock.poisoned) return NET_OK;
+    // A failed CIPSEND may have left the ESP awaiting raw data; do not claim
+    // synchronization on failure. Caller may need to reset the module.
+    if (sock.awaiting_payload) return NET_ERR_STATE;
+    int rc=NET_OK;
+    if (!sock.closed) {
+        sock.used=0; sock.read=0; sock.line_n=0; sock.remaining=0;
+        rc=wait_event("AT+CIPCLOSE",0,0,2000u,EV_OK);
+    }
+    if (rc==NET_OK) { reset_parser(); net_release(NET_OWNER_TCP); }
+    else sock.poisoned=true;
+    return rc;
+}

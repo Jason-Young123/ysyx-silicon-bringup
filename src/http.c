@@ -1,4 +1,5 @@
 #include "http.h"
+#include "tcp.h"
 #include "timer.h"
 #include <string.h>
 
@@ -77,6 +78,7 @@ extern uint32_t net_test_now(void);
 static int request(bool post, const char *host, uint16_t port, const char *path, const char *type, const void *payload, uint32_t size, void *body, uint32_t cap, http_response_t *r) {
     if (!r || (!body && cap) || !net_valid_host(host) || !port || !field_safe(path,true) ||
         (post && (!field_safe(type,false) || (!payload && size)))) return NET_ERR_ARGUMENT;
+    if (net_busy()) return NET_ERR_STATE;
     *r=(http_response_t){0};
     char *p=tx;
     if (!put(&p,post?"POST ":"GET ") || !put(&p,path) || !put(&p," HTTP/1.0\r\nHost: ") || !put(&p,host)) return NET_ERR_OVERFLOW;
@@ -86,9 +88,9 @@ static int request(bool post, const char *host, uint16_t port, const char *path,
     if (!put(&p,"\r\n") || size>(uint32_t)(tx+sizeof(tx)-p)) return NET_ERR_OVERFLOW;
     if (size) memcpy(p,payload,size);
     uint32_t tx_len=(uint32_t)(p-tx)+size;
-    int rc=net_connect(host,port,NET_TCP);
-    if (rc<0) { (void)net_close(); return rc; }
-    rc=net_send(tx,tx_len);
+    int rc=tcp_open(host,port);
+    if (rc<0) { (void)tcp_close(); return rc; }
+    rc=tcp_send(tx,tx_len);
     if (rc<0) goto done;
     uint32_t hn=0, length=0, deadline=now_ticks()+20000u*TICKS_PER_MS;
     bool have_length=false, header_done=false;
@@ -97,7 +99,7 @@ static int request(bool post, const char *host, uint16_t port, const char *path,
         if (header_done && have_length && r->body_length==length) break;
         int32_t ticks=(int32_t)(deadline-now_ticks());
         if (ticks<=0) { rc=NET_ERR_TIMEOUT; break; }
-        int n=net_recv(chunk,sizeof(chunk),((uint32_t)ticks+TICKS_PER_MS-1u)/TICKS_PER_MS);
+        int n=tcp_recv(chunk,sizeof(chunk),((uint32_t)ticks+TICKS_PER_MS-1u)/TICKS_PER_MS);
         if (n<0) { rc=n; break; }
         if (!n) {
             if (!header_done || (have_length && r->body_length!=length)) rc=NET_ERR_PROTOCOL;
@@ -122,7 +124,7 @@ static int request(bool post, const char *host, uint16_t port, const char *path,
         }
     }
 done:
-    { int close_rc=net_close(); return rc<0 ? rc : close_rc; }
+    { int close_rc=tcp_close(); return rc<0 ? rc : close_rc; }
 }
 
 int http_get(const char *host, uint16_t port, const char *path, void *body, uint32_t capacity, http_response_t *response) {

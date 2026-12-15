@@ -19,6 +19,11 @@ static inline bool ui_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint1
 
 // One 10px text band, width <= 120. No framebuffer, no printf/division.
 bool ui_text(uint32_t x, uint32_t y, uint32_t w, const char *str, uint16_t fg, uint16_t bg, bool centered);
+// Shared text primitives for narrow captions and app-local compositors.
+uint8_t ui_glyph_col(char c, uint32_t col);
+uint32_t ui_caption_glyph(char c, uint32_t *width);
+uint32_t ui_caption_width(const char *s);
+bool ui_caption(uint32_t x,uint32_t y,uint32_t w,const char *s,uint16_t fg,uint16_t bg);
 bool ui_number(uint32_t x, uint32_t y, uint32_t digits, uint32_t value, uint16_t fg, uint16_t bg);
 bool ui_end_card(const char *title, uint32_t score);
 bool ui_message_card(const char *title, const char *detail, const char *hint, uint16_t accent);

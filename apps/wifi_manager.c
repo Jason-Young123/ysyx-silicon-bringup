@@ -1,5 +1,6 @@
 #include "app.h"
 #include "wifi.h"
+#include "net.h"
 #include "lcd.h"
 #include "ui.h"
 #include "key.h"
@@ -285,6 +286,10 @@ static bool select_ap(const wifi_ap_t *chosen,key_gesture_t *g) {
 void wifi_manager(void) {
     key_init(); seg_init();
     key_gesture_t g; key_gesture_reset(&g);
+    if (net_busy()) {
+        if (lcd_clear(UI_BG) && ui_message_card("RESET ESP","SOCKET NOT CLOSED","ANY KEY: MENU",UI_ALERT)) (void)key_gesture_wait(&g,false);
+        return;
+    }
     link=(wifi_link_t){0}; extra_link=false;
     if (!wait_frame("SCANNING","ESP-01S AT")) return;
     wifi_status_t status=wifi_prepare();

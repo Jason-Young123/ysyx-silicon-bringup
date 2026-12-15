@@ -13,7 +13,12 @@ sources:
   - src/buzzer.c
   - src/lcd.c
   - src/wifi.c
-  - src/net.c
+  - src/net_common.c
+  - src/tcp.c
+  - src/udp.c
+  - src/json.c
+  - src/datetime.c
+  - src/ntp.c
   - src/http.c
   - src/Vkeyboard.c
   - tests/test_id.c
@@ -40,6 +45,7 @@ sources:
   - apps/sensor.c
   - apps/wifi_manager.c
   - apps/net_test.c
+  - apps/world_info.c
 components:
   - driver-timer
   - driver-gpio
