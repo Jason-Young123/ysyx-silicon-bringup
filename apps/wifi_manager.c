@@ -3,6 +3,7 @@
 #include "net.h"
 #include "lcd.h"
 #include "ui.h"
+#include "ui_scene.h"
 #include "key.h"
 #include "timer.h"
 #include "seg.h"
@@ -103,13 +104,13 @@ static bool bars(uint32_t y, int32_t rssi, uint16_t bg, bool connected) {
     uint32_t x=connected?94u:104u;
     for (uint32_t i=0;i<4u;++i) {
         uint32_t h=3u+(i<<1);
-        if (!ui_fill(x+(i<<2),y+10u-h,3u,h,i<level?fg:UI_LINE)) return false;
+        if (!uis_rect(x+(i<<2),y+10u-h,3u,h,i<level?fg:UI_LINE)) return false;
     }
     // Mini green tick in the right-hand column (no font dependency).
     if (connected) {
-        if (!ui_fill(112u,y+2u,10u,9u,bg)) return false;
-        for (uint32_t i=0;i<3u;++i) if (!ui_fill(113u+i,y+5u+i,2u,2u,WIFI_GREEN)) return false;
-        for (uint32_t i=0;i<5u;++i) if (!ui_fill(116u+i,y+7u-i,2u,2u,WIFI_GREEN)) return false;
+        if (!uis_rect(112u,y+2u,10u,9u,bg)) return false;
+        for (uint32_t i=0;i<3u;++i) if (!uis_rect(113u+i,y+5u+i,2u,2u,WIFI_GREEN)) return false;
+        for (uint32_t i=0;i<5u;++i) if (!uis_rect(116u+i,y+7u-i,2u,2u,WIFI_GREEN)) return false;
     }
     return true;
 }
@@ -126,11 +127,11 @@ static bool ap_row(uint32_t y, const wifi_ap_t *ap, bool selected) {
     const char *auth=auth_name(ap->auth);
     for (uint32_t i=0;auth[i] && i<5u;++i) info[14+i]=auth[i];
     uint16_t bg=selected?WIFI_HIGHLIGHT:UI_PANEL, fg=selected?UI_ACCENT:UI_TEXT;
-    return ui_fill(4u,y,120u,24u,bg) &&
-           ui_fill(4u,y,2u,24u,selected?UI_ACCENT:UI_LINE) &&
-           ui_text(8u,y+1u,connected?84u:96u,ssid,fg,bg,false) &&
+    return uis_rect(4u,y,120u,24u,bg) &&
+           uis_rect(4u,y,2u,24u,selected?UI_ACCENT:UI_LINE) &&
+           uis_text(8u,y+1u,connected?84u:96u,ssid,fg,bg,false) &&
            bars(y+1u,ap->rssi,bg,connected) &&
-           ui_text(8u,y+12u,114u,info,UI_MUTED,bg,false);
+           uis_text(8u,y+12u,114u,info,UI_MUTED,bg,false);
 }
 
 static bool list_page(uint32_t selected, wifi_status_t status) {
@@ -140,25 +141,25 @@ static bool list_page(uint32_t selected, wifi_status_t status) {
     while (total>=100u) { total-=100u; ++hundreds; }
     label[2]=(char)('0'+hundreds);
     two_digits(label+3,total); two_digits(label+7,page+1u); two_digits(label+10,pages?pages:1u);
-    if (!ui_fill(0u,12u,128u,92u,UI_BG) || !app_centered_text(12u,label,UI_MUTED,UI_BG)) return false;
+    if (!uis_center(12u,label,UI_MUTED,UI_BG)) return false;
     for (uint32_t i=0;i<ROWS;++i) {
         uint32_t index=page*ROWS+i;
         if (index>=count) break;
         if (!ap_row(24u+i*ROW_H,entry(index),index==selected)) return false;
     }
-    if (!count && !app_centered_text(48u,status==WIFI_OK?"NO NETWORKS":error_name(status),status==WIFI_OK?UI_MUTED:UI_ALERT,UI_BG)) return false;
-    return ui_hint(104u,"K0 PREV K1 NEXT",UI_MUTED,UI_BG) &&
-           ui_hint(116u,"K0 + K1  SELECT / EXIT",UI_MUTED,UI_BG);
+    if (!count && !uis_center(48u,status==WIFI_OK?"NO NETWORKS":error_name(status),status==WIFI_OK?UI_MUTED:UI_ALERT,UI_BG)) return false;
+    return uis_hint(104u,"K0 PREV K1 NEXT",UI_MUTED,UI_BG) &&
+           uis_hint(116u,"K0 + K1  SELECT / EXIT",UI_MUTED,UI_BG);
 }
 
 static bool list_frame(uint32_t selected,wifi_status_t status) {
     const char *title=status!=WIFI_OK && list_count()?"WiFi / Partial":scan.total>scan.count?"WiFi / Top 64":"WiFi Manager";
-    return lcd_clear(UI_BG) && app_centered_text(1u,title,UI_TEXT,UI_BG) && list_page(selected,status);
+    return uis_begin(UI_BG) && uis_center(1u,title,UI_TEXT,UI_BG) && list_page(selected,status)&&uis_present();
 }
 
 static bool wait_frame(const char *title,const char *detail) {
-    return lcd_clear(UI_BG) && app_centered_text(1u,"WiFi Manager",UI_TEXT,UI_BG) &&
-           ui_message_card(title,detail,"PLEASE WAIT",UI_ACCENT);
+    return uis_begin(UI_BG) && uis_center(1u,"WiFi Manager",UI_TEXT,UI_BG) &&
+           uis_message_card(title,detail,"PLEASE WAIT",UI_ACCENT)&&uis_present();
 }
 
 static bool refresh_link(bool ip) {
@@ -170,13 +171,13 @@ static bool refresh_link(bool ip) {
 
 static bool connection_frame(bool details) {
     char ssid[17]; display_ssid(ssid,link.ssid);
-    if (!lcd_clear(UI_BG) || !app_centered_text(2u,"WiFi Manager",UI_TEXT,UI_BG)) return false;
-    if (!ui_fill(4u,16u,120u,81u,UI_PANEL) || !ui_fill(4u,16u,120u,2u,WIFI_GREEN)) return false;
+    if (!uis_begin(UI_BG) || !uis_center(2u,"WiFi Manager",UI_TEXT,UI_BG)) return false;
+    if (!uis_rect(4u,16u,120u,81u,UI_PANEL) || !uis_rect(4u,16u,120u,2u,WIFI_GREEN)) return false;
     if (!details) {
         // Green connection icon (three bars, compact pixel transfer).
-        if (!ui_fill(50u,30u,6u,6u,WIFI_GREEN) || !ui_fill(60u,26u,6u,10u,WIFI_GREEN) || !ui_fill(70u,22u,6u,14u,WIFI_GREEN) ||
-            !app_centered_text(39u,"CONNECTED",WIFI_GREEN,UI_PANEL) || !app_centered_text(57u,ssid,UI_TEXT,UI_PANEL) ||
-            !app_centered_text(76u,link.ip[0]?link.ip:"IP PENDING",UI_MUTED,UI_PANEL)) return false;
+        if (!uis_rect(50u,30u,6u,6u,WIFI_GREEN) || !uis_rect(60u,26u,6u,10u,WIFI_GREEN) || !uis_rect(70u,22u,6u,14u,WIFI_GREEN) ||
+            !uis_center(39u,"CONNECTED",WIFI_GREEN,UI_PANEL) || !uis_center(57u,ssid,UI_TEXT,UI_PANEL) ||
+            !uis_center(76u,link.ip[0]?link.ip:"IP PENDING",UI_MUTED,UI_PANEL)) return false;
     } else {
         static const char hex[]="0123456789ABCDEF";
         char mac[18], signal[]="RSSI -000 CH00";
@@ -186,12 +187,12 @@ static bool connection_frame(bool details) {
         uint32_t magnitude=(uint32_t)(-(int32_t)link.rssi);
         signal[6]=magnitude>=100u?'1':'0'; two_digits(signal+7,magnitude>=100u?magnitude-100u:magnitude);
         two_digits(signal+12,link.channel);
-        if (!app_centered_text(21u,"LINK DETAILS",WIFI_GREEN,UI_PANEL) || !app_centered_text(36u,ssid,UI_TEXT,UI_PANEL) ||
-            !app_centered_text(49u,link.ip[0]?link.ip:"IP PENDING",UI_TEXT,UI_PANEL) ||
-            !app_centered_text(62u,mac,UI_MUTED,UI_PANEL) || !app_centered_text(78u,signal,UI_MUTED,UI_PANEL)) return false;
+        if (!uis_center(21u,"LINK DETAILS",WIFI_GREEN,UI_PANEL) || !uis_center(36u,ssid,UI_TEXT,UI_PANEL) ||
+            !uis_center(49u,link.ip[0]?link.ip:"IP PENDING",UI_TEXT,UI_PANEL) ||
+            !uis_center(62u,mac,UI_MUTED,UI_PANEL) || !uis_center(78u,signal,UI_MUTED,UI_PANEL)) return false;
     }
-    return ui_hint(101u,details?"K0 STATUS K1 BACK":"K0 DETAILS K1 BACK",UI_MUTED,UI_BG) &&
-           ui_hint(115u,"K0 + K1  DISCONNECT",UI_MUTED,UI_BG);
+    return uis_hint(101u,details?"K0 STATUS K1 BACK":"K0 DETAILS K1 BACK",UI_MUTED,UI_BG) &&
+           uis_hint(115u,"K0 + K1  DISCONNECT",UI_MUTED,UI_BG)&&uis_present();
 }
 
 static const char *join_error(wifi_status_t status,uint8_t reason) {
@@ -206,8 +207,8 @@ static const char *join_error(wifi_status_t status,uint8_t reason) {
 }
 
 static bool error_frame(const char *title,const char *detail) {
-    return lcd_clear(UI_BG) && app_centered_text(1u,"WiFi Manager",UI_TEXT,UI_BG) &&
-           ui_message_card(title,detail,"K0 RETRY K1 BACK",UI_ALERT);
+    return uis_begin(UI_BG) && uis_center(1u,"WiFi Manager",UI_TEXT,UI_BG) &&
+           uis_message_card(title,detail,"K0 RETRY K1 BACK",UI_ALERT)&&uis_present();
 }
 
 // True means exit to menu, false means return to WiFi list.
@@ -224,7 +225,7 @@ static bool connected_screen(key_gesture_t *g) {
         } else if (a==KG_K0) {
             details=!details;
             if (!refresh_link(true) || !link.connected) {
-                (void)(lcd_clear(UI_BG) && ui_message_card("LINK LOST","CHECK NETWORK","ANY KEY BACK",UI_ALERT));
+                (void)(uis_begin(UI_BG) && uis_message_card("LINK LOST","CHECK NETWORK","ANY KEY BACK",UI_ALERT)&&uis_present());
                 key_gesture_reset(g); (void)key_gesture_wait(g,false); return false;
             }
             if (!connection_frame(details)) return true;
@@ -254,11 +255,11 @@ static bool select_ap(const wifi_ap_t *chosen,key_gesture_t *g) {
         if (!wait_frame("LINK STATUS",ssid)) return true;
         if (refresh_link(true) && link.connected && is_connected(&ap)) return connected_screen(g);
         // Stale marker: do not show an incorrect connected state.
-        if (!(lcd_clear(UI_BG) && ui_message_card("LINK LOST","REOPEN WIFI MGR","ANY KEY BACK",UI_ALERT))) return true;
+        if (!(uis_begin(UI_BG) && uis_message_card("LINK LOST","REOPEN WIFI MGR","ANY KEY BACK",UI_ALERT)&&uis_present())) return true;
         key_gesture_reset(g); (void)key_gesture_wait(g,false); return false;
     }
     if (!ap.ssid[0]) {
-        if (!(lcd_clear(UI_BG) && ui_message_card("HIDDEN SSID","SSID REQUIRED","ANY KEY BACK",UI_ALERT))) return true;
+        if (!(uis_begin(UI_BG) && uis_message_card("HIDDEN SSID","SSID REQUIRED","ANY KEY BACK",UI_ALERT)&&uis_present())) return true;
         key_gesture_reset(g); (void)key_gesture_wait(g,false); return false;
     }
     for (;;) {
@@ -284,12 +285,12 @@ static bool select_ap(const wifi_ap_t *chosen,key_gesture_t *g) {
 }
 
 void wifi_manager(void) {
-    key_init(); seg_init();
+    uis_invalidate();key_init(); seg_init();
     key_gesture_t g; key_gesture_reset(&g);
     if (net_busy()) {
         if(!wait_frame("RECOVERING","SOCKET")) return;
         if(net_recover()!=NET_OK) {
-            if(lcd_clear(UI_BG)&&ui_message_card("POWER CYCLE ESP","SOCKET NOT CLOSED","ANY KEY: MENU",UI_ALERT)) {
+            if(uis_begin(UI_BG)&&uis_message_card("POWER CYCLE ESP","SOCKET NOT CLOSED","ANY KEY: MENU",UI_ALERT)&&uis_present()) {
                 key_gesture_reset(&g);(void)key_gesture_wait(&g,false);
             }
             return;
@@ -329,10 +330,6 @@ void wifi_manager(void) {
         uint32_t old=selected;
         selected=a==KG_K0?(selected?selected-1u:count-1u):(selected+1u==count?0u:selected+1u);
         if (old==selected) continue;
-        if (old/ROWS!=selected/ROWS) {
-            if (!list_page(selected,status)) return;
-        } else {
-            if (!ap_row(24u+(old%ROWS)*ROW_H,entry(old),false) || !ap_row(24u+(selected%ROWS)*ROW_H,entry(selected),true)) return;
-        }
+        if (!list_frame(selected,status)) return;
     }
 }

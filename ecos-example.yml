@@ -12,6 +12,7 @@ sources:
   - src/seg.c
   - src/buzzer.c
   - src/lcd.c
+  - src/ui_scene.c
   - src/wifi.c
   - src/net_common.c
   - src/tcp.c

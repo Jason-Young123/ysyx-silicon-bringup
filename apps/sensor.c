@@ -1,5 +1,6 @@
 #include "app.h"
 #include "lcd.h"
+#include "ui.h"
 #include "key.h"
 #include "timer.h"
 
@@ -244,7 +245,7 @@ static bool sensor_frame(void) {
            !sensor_exit() && sensor_icon(75u, 1u, SENSOR_HUM) &&
            !sensor_exit() && sensor_value(76u, 0, false, false) &&
            !sensor_exit() && sensor_fill(8u, 106u, 112u, 1u, SENSOR_LINE) &&
-           !sensor_exit() && app_centered_text(115u, "ANY KEY EXIT", SENSOR_MUTED, SENSOR_BG);
+           !sensor_exit() && app_centered_text(115u, "ANY KEY EXIT", UI_MUTED, SENSOR_BG);
 }
 
 /******************************* Public application *******************************/

@@ -110,6 +110,7 @@ static const uint8_t punct[32][5] = {
 static uint32_t pixels[TEXT_W * TEXT_H / 2u];
 
 static inline uint8_t glyph_col(char c, uint32_t col) {
+    if ((uint8_t)c==0x82u) { static const uint8_t down[5]={0x08,0x10,0x7f,0x10,0x08}; return down[col]; }
     if (c >= 'A' && c <= 'Z') return font[(unsigned)(c - 'A')][col];
     if (c >= 'a' && c <= 'z') return lower[(unsigned)(c - 'a')][col];
     if (c >= '0' && c <= '9') return font[26u + (unsigned)(c - '0')][col];
@@ -380,10 +381,12 @@ static uint8_t menu_gesture(bool status_bar) {
 /******************************* Public application launcher *******************************/
 void app_menu(void) {
     uint32_t selected = 0u, top = 0u;
+    bool network_return=false;
     for (;;) {
         key_init();
         seg_init();
-        if (!lcd_init()) return;
+        if (!network_return && !lcd_init()) return;
+        network_return=false;
         if (!menu_frame(top, selected)) return;
         menu_release(); // Screen already drawn. Do not interpret the old held chord.
         menu_wifi_due=mtime_read()+1000u*TICKS_PER_MS;
@@ -410,12 +413,13 @@ void app_menu(void) {
         }
 
         // Gesture is already released: no menu-confirm key leaks into the app.
-        if (!lcd_clear(LCD_BLACK)) return;
+        bool network_app=apps[selected].run==wifi_manager||apps[selected].run==net_test||apps[selected].run==world_info||apps[selected].run==email_app;
+        if (!network_app && !lcd_clear(LCD_BLACK)) return;
         for (;;) {
             apps[selected].run();
             key_init();
             // WiFi returns on the 2s threshold; draw the menu before waiting for release.
-            if (apps[selected].run == wifi_manager || apps[selected].run == net_test || apps[selected].run == world_info || apps[selected].run == email_app) break;
+            if (network_app) {network_return=true;break;}
             menu_release();
             if (apps[selected].run == sensor) break;
             uint8_t action;

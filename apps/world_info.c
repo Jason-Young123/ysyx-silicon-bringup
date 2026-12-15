@@ -5,6 +5,7 @@
 #include "json.h"
 #include "datetime.h"
 #include "ui.h"
+#include "ui_scene.h"
 #include "Vkeyboard.h"
 #include "timer.h"
 #include "key.h"
@@ -156,122 +157,38 @@ static uint32_t local_minute(const world_state_t *s) {
     return (s->clock.utc+(uint32_t)s->offset)/60u;
 }
 
-// Tiny retained scene: exact command comparison, then composite only dirty
-// 16-row strips. No full-screen framebuffer, no blank-screen clear on refresh.
-#define STRIP_H 16u
-#define SCENE_MAX 48u
-enum {R_RECT,R_TEXT,R_ICON};
-enum {ALIGN_LEFT,ALIGN_CENTER,ALIGN_RIGHT};
-enum {FONT_NORMAL=1,FONT_LARGE=2,FONT_COMPACT=3,FONT_HINT=4};
+// Shared retained block compositor; weather and time data logic is unchanged.
+#define ALIGN_LEFT UIS_LEFT
+#define ALIGN_CENTER UIS_CENTER
+#define ALIGN_RIGHT UIS_RIGHT
+#define FONT_NORMAL UIS_NORMAL
+#define FONT_LARGE UIS_LARGE
+#define FONT_COMPACT UIS_COMPACT
+#define FONT_HINT UIS_HINT
 enum {I_WIFI,I_GLOBE,I_SUN,I_CLOUD,I_PARTLY,I_RAIN,I_SNOW};
-typedef struct {
-    uint8_t type,x,y,w,h,style;
-    uint16_t fg;
-    char text[40];
-} draw_cmd_t;
-typedef struct {uint32_t n; draw_cmd_t c[SCENE_MAX];} scene_t;
-static scene_t scene,previous;
-static uint32_t strip[128u*STRIP_H/2u];
-static uint32_t strip_y;
-static bool scene_ok;
-static draw_cmd_t *cmd(uint32_t t,uint32_t x,uint32_t y,uint32_t width,uint32_t height,uint32_t style,uint16_t fg) {
-    if(scene.n==SCENE_MAX||!width||!height||x+width>128u||y+height>128u) {scene_ok=false;return 0;}
-    draw_cmd_t *c=&scene.c[scene.n++];memset(c,0,sizeof(*c));
-    c->type=t;c->x=x;c->y=y;c->w=width;c->h=height;c->style=style;c->fg=fg;return c;
-}
-static void rect(uint32_t x,uint32_t y,uint32_t width,uint32_t height,uint16_t fg) {(void)cmd(R_RECT,x,y,width,height,0,fg);}
-static void rounded(uint32_t x,uint32_t y,uint32_t width,uint32_t height,uint16_t fg) {
-    rect(x+2u,y,width-4u,height,fg);rect(x,y+2u,2u,height-4u,fg);rect(x+width-2u,y+2u,2u,height-4u,fg);
+static void rect(uint32_t x,uint32_t y,uint32_t w,uint32_t h,uint16_t fg) {(void)uis_rect(x,y,w,h,fg);}
+static void rounded(uint32_t x,uint32_t y,uint32_t w,uint32_t h,uint16_t fg) {
+    rect(x+2u,y,w-4u,h,fg);rect(x,y+2u,2u,h-4u,fg);rect(x+w-2u,y+2u,2u,h-4u,fg);
 }
 static void text_at(uint32_t x,uint32_t y,uint32_t width,const char *s,uint32_t style,uint32_t align,uint16_t fg) {
-    uint32_t n=0,used=0,space=style==FONT_HINT?ui_hint_space(s,width):6u;
-    while(s[n]&&n<39u) {
-        uint32_t step=style==FONT_HINT?(s[n]==' '?space:6u):6u*style;
-        if(style==FONT_COMPACT) { (void)ui_caption_glyph(s[n],&step); ++step; }
-        if(used+step-1u>width) break;
-        used+=step;++n;
-    }
-    if(!n) return;
-    --used;
-    if(align==ALIGN_CENTER) x+=(width-used)/2u;
-    else if(align==ALIGN_RIGHT) x+=width-used;
-    draw_cmd_t *c=cmd(R_TEXT,x,y,used,style==FONT_LARGE?14u:7u,style,fg);
-    if(c) memcpy(c->text,s,n);
+    (void)uis_glyphs(x,y,width,s,style,align,fg,false);
 }
 static void center(uint32_t y,const char *s,uint32_t style,uint16_t fg) {text_at(4u,y,120u,s,style,ALIGN_CENTER,fg);}
-static void icon(uint32_t x,uint32_t y,uint32_t which,uint16_t fg) {(void)cmd(R_ICON,x,y,16u,16u,which,fg);}
 static void field(uint32_t y,const char *label,const char *value,uint16_t fg) {
     text_at(6u,y,48u,label,FONT_NORMAL,ALIGN_LEFT,UI_MUTED);
     text_at(53u,y,69u,value,FONT_NORMAL,ALIGN_RIGHT,fg);
 }
-
-// Packed icon masks, bit 15 = left. Original small pixel illustrations.
-static const uint16_t icons[][16]={
-    {0x0000,0x0000,0x0000,0x0ff0,0x300c,0x4002,0x07e0,0x180c,0x0000,0x03c0,0x0420,0x0000,0x0180,0x0180,0x0000,0x0000},
-    {0x0000,0x03c0,0x0e70,0x1428,0x2444,0x2444,0x4442,0x7ffe,0x4442,0x4442,0x2444,0x2444,0x1428,0x0e70,0x03c0,0x0000},
-    {0x0180,0x0180,0x0000,0x23c4,0x4ff2,0x0810,0x1008,0xd00b,0xd00b,0x1008,0x0810,0x4ff2,0x23c4,0x0000,0x0180,0x0180},
-    {0x0000,0x0000,0x0000,0x03c0,0x0420,0x0810,0x1818,0x2404,0x4002,0x4002,0x4002,0x3ffc,0x0000,0x0000,0x0000,0x0000},
-    {0x0080,0x0080,0x0420,0x01c0,0x0226,0x0210,0x01c0,0x0780,0x0840,0x3020,0x4010,0x4008,0x4008,0x3ff0,0x0000,0x0000},
-    {0x0000,0x03c0,0x0420,0x0810,0x1818,0x2404,0x4002,0x4002,0x3ffc,0x0000,0x1040,0x2080,0x0420,0x0840,0x0200,0x0400},
-    {0x0000,0x03c0,0x0420,0x0810,0x1818,0x2404,0x4002,0x4002,0x3ffc,0x0000,0x0440,0x0ee0,0x0440,0x0020,0x0070,0x0020}
+// Original icons transposed into immutable column masks at build time.
+static const uint32_t icons[][16]={
+    {0x0000u,0x0020u,0x0010u,0x0090u,0x0088u,0x0448u,0x0248u,0x3248u,0x3248u,0x0248u,0x0448u,0x0008u,0x0090u,0x0090u,0x0020u,0x0000u},
+    {0x0000u,0x03c0u,0x0cb0u,0x1088u,0x2084u,0x3ffcu,0x6086u,0x4082u,0x4082u,0x6ff6u,0x308cu,0x2084u,0x1088u,0x0cb0u,0x03c0u,0x0000u},
+    {0x0180u,0x0990u,0x1008u,0x03c0u,0x0c30u,0x0810u,0x1818u,0xd81bu,0xd81bu,0x1818u,0x0810u,0x0c30u,0x03c0u,0x1008u,0x0990u,0x0180u},
+    {0x0000u,0x0700u,0x0880u,0x0840u,0x0860u,0x0890u,0x0808u,0x0808u,0x0808u,0x0808u,0x0810u,0x0860u,0x0840u,0x0880u,0x0700u,0x0000u},
+    {0x0000u,0x1c00u,0x2200u,0x2200u,0x2100u,0x2084u,0x20b0u,0x20c8u,0x20cbu,0x2148u,0x2214u,0x2420u,0x1800u,0x0010u,0x0010u,0x0000u},
+    {0x0000u,0x00c0u,0x0920u,0x0510u,0x2118u,0x9124u,0x4102u,0x0102u,0x0902u,0x2502u,0x1104u,0x0118u,0x0110u,0x0120u,0x00c0u,0x0000u},
+    {0x0000u,0x00c0u,0x0120u,0x0110u,0x0918u,0x1d24u,0x0902u,0x0102u,0x0902u,0x5d02u,0xe904u,0x4118u,0x0110u,0x0120u,0x00c0u,0x0000u}
 };
-static void paint(uint32_t x,uint32_t y,uint32_t width,uint32_t height,uint16_t color) {
-    uint32_t hi=y+height,limit=strip_y+STRIP_H;
-    if(hi<=strip_y||y>=limit) return;
-    uint32_t a=(y<strip_y?strip_y:y)-strip_y,b=(hi>limit?limit:hi)-strip_y;
-    uint32_t pair=LCD_PACK(color,color);
-    for(uint32_t px=x;px<x+width;++px) {
-        uint32_t *p=strip+(127u-px)*(STRIP_H/2u);uint32_t i=a;
-        if(i&1u) {p[i>>1]=(p[i>>1]&0xffff0000u)|color;++i;}
-        for(;i+1u<b;i+=2u) p[i>>1]=pair;
-        if(i<b) p[i>>1]=(p[i>>1]&0xffffu)|((uint32_t)color<<16);
-    }
-}
-static void raster(const draw_cmd_t *c) {
-    if(c->y+c->h<=strip_y||c->y>=strip_y+STRIP_H) return;
-    if(c->type==R_RECT) {paint(c->x,c->y,c->w,c->h,c->fg);return;}
-    if(c->type==R_ICON) {
-        for(uint32_t y=0;y<16u;++y) {
-            uint16_t row=icons[c->style][y];
-            for(uint32_t x=0;row&&x<16u;++x,row<<=1) if(row&0x8000u) paint(c->x+x,c->y+y,1,1,c->fg);
-        }
-        return;
-    }
-    uint32_t x=c->x,scale=c->style==FONT_LARGE?2u:1u;
-    uint32_t space=c->style==FONT_HINT?ui_hint_space(c->text,120u):6u;
-    for(uint32_t i=0;c->text[i];++i) {
-        if(c->style==FONT_HINT&&c->text[i]==' ') {x+=space;continue;}
-        uint32_t cols=5u,bits=0;
-        if(c->style==FONT_COMPACT) bits=ui_caption_glyph(c->text[i],&cols);
-        for(uint32_t col=0;col<cols;++col) {
-            uint8_t b=c->style==FONT_COMPACT?(uint8_t)(bits>>(8u*col)):ui_glyph_col(c->text[i],col);
-            for(uint32_t y=0;b;++y,b>>=1) if(b&1u) paint(x+col*scale,c->y+y*scale,scale,scale,c->fg);
-        }
-        x+=(cols+1u)*scale;
-    }
-}
-static uint32_t cmd_bands(const draw_cmd_t *c) {
-    uint32_t first=c->y/STRIP_H,last=(c->y+c->h-1u)/STRIP_H;
-    return ((2u<<last)-1u)&~((1u<<first)-1u);
-}
-static bool scene_present(void) {
-    if(!scene_ok) return false;
-    uint32_t dirty=previous.n?0u:0xffu;
-    uint32_t n=scene.n>previous.n?scene.n:previous.n;
-    for(uint32_t i=0;i<n;++i) {
-        if(i<scene.n&&i<previous.n&&!memcmp(&scene.c[i],&previous.c[i],sizeof(draw_cmd_t))) continue;
-        if(i<scene.n) dirty|=cmd_bands(&scene.c[i]);
-        if(i<previous.n) dirty|=cmd_bands(&previous.c[i]);
-    }
-    for(uint32_t i=0;i<8u;++i) if(dirty&(1u<<i)) {
-        strip_y=i*STRIP_H;
-        for(uint32_t j=0;j<sizeof(strip)/sizeof(*strip);++j) strip[j]=LCD_PACK(WORLD_BG,WORLD_BG);
-        for(uint32_t j=0;j<scene.n;++j) raster(&scene.c[j]);
-        // LCD is rotated 90 degrees: logical 128x16 -> physical 16x128.
-        if(!lcd_draw_rect(strip_y,0,STRIP_H,128u,strip)) return false;
-    }
-    previous.n=scene.n;memcpy(previous.c,scene.c,scene.n*sizeof(draw_cmd_t));return true;
-}
+static void icon(uint32_t x,uint32_t y,uint32_t which,uint16_t fg) {(void)uis_mask(x,y,16u,16u,icons[which],fg);}
 static void two_digits(char *s,uint32_t n) {s[0]=(char)('0'+n/10u);s[1]=(char)('0'+n%10u);}
 static void upper(char *s,const char *src,uint32_t cap) {
     uint32_t i=0;
@@ -380,7 +297,7 @@ static void air_face(const world_state_t *s) {
 static bool draw(uint32_t page,const char *message) {
     const world_state_t *s=&visible;
     const uint32_t mask=page==0?V_TIME:page==1?V_LOC:page==2?V_WEATHER:V_AIR;
-    scene.n=0;scene_ok=true;
+    uis_begin(WORLD_BG);
     text_at(5u,5u,105u,titles[page],FONT_NORMAL,ALIGN_LEFT,UI_ACCENT);
     if(s->online) icon(109u,0u,I_WIFI,GREEN);
     rect(5u,18u,118u,1u,UI_LINE);
@@ -407,7 +324,7 @@ static bool draw(uint32_t page,const char *message) {
     rect(5u,104u,118u,1u,UI_LINE);
     center(107u,"K0 PREV  K1 NEXT",FONT_HINT,UI_MUTED);
     center(118u,"K0 + K1  UPDATE / EXIT",FONT_HINT,UI_MUTED);
-    return scene_present();
+    return uis_present();
 }
 static void complete(uint32_t job,bool ok,uint32_t *due,uint32_t interval) {
     if(ok) {w.valid|=job;w.stale&=~job;} else w.stale|=job;
@@ -502,7 +419,7 @@ static void show_seg(uint32_t minute) {
     else {uint32_t m=minute%1440u;seg_display_deci((m/60u)*100u+m%60u);}
 }
 void world_info(void) {
-    memset(&w,0,sizeof(w));memset(&visible,0,sizeof(visible));previous.n=0;
+    memset(&w,0,sizeof(w));memset(&visible,0,sizeof(visible));uis_invalidate();
     for(uint32_t i=0;i<4u;++i) w.result[i]=DATA_NOT_TRIED;
     datetime_init(&w.clock,mtime_read());refresh();
     key_gesture_t keys;key_init();key_gesture_reset(&keys);seg_display_deci(10000u);
